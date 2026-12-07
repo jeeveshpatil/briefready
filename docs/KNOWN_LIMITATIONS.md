@@ -1,6 +1,6 @@
 # Known limitations
 
-- **Not yet tested against the live Gemini API from this repo.** All tests use a recorded-shape fixture instead of the real API. The model name (`gemini-3.8-flash`) and request fields follow Google's docs as read on 7 Dec 2026; if Google answers with an error, change `GEMINI_MODEL` or the `generationConfig` field names in `worker/src/prompt.js`.
+- **Gemini can be overloaded.** On the first live test Google answered 503 "high demand". The API now retries once on a fallback model (`gemini-3.5-flash-lite`); if both are busy, the user sees "The AI service is busy". Answers take about 5 to 11 seconds.
 - **The AI can still be wrong in the safe direction.** It may miss a point, call something Unclear that is clear, or write a clumsy question. The quote check only stops false Confirmed points; it does not find what the AI missed. The freelancer should read and edit the brief.
 - **Quote matching is strict.** If the AI changes even one word or the letter case, a true fact is shown as Unclear. This is on purpose.
 - **Rate limit is per server instance.** 10 requests per minute per IP, counted in memory, so it slows casual abuse but is not a hard global limit. A platform rate-limit rule would be needed for real traffic.

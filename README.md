@@ -39,7 +39,7 @@ More detail: [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md).
 Needs Node 20+.
 
 ```bash
-npm test                 # 35 unit tests: quote checks, injection, validation, errors
+npm test                 # 37 unit tests: quote checks, injection, validation, errors
 npm run test:e2e         # 4 browser tests (needs Playwright + Chromium)
 ```
 

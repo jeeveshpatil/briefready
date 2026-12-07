@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BriefReady: turn a client request into an honest brief</title>
+  <meta name="description" content="Paste what a client sent you. BriefReady shows what is confirmed, what is vague and what is missing, and drafts the questions to send back.">
+  <meta name="theme-color" content="#f6f3ec">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231d2a24'/><path d='M9 16.5l4.5 4.5L23 11' stroke='%23f6f3ec' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="./" aria-label="BriefReady home">
+        <span class="brand-mark" aria-hidden="true">✓</span>
+        <span>BriefReady</span>
+      </a>
+      <p class="tagline">A brief that is honest about what it doesn't know.</p>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <!-- Step 1: paste -->
+    <section id="intake" class="intake" aria-labelledby="intake-title">
+      <h1 id="intake-title">Paste the client's message</h1>
+      <p class="lede">Copy it straight from WhatsApp, Instagram or email. You'll see what they actually confirmed, which words are vague, and what they never said, with questions ready to send back.</p>
+
+      <form id="form" novalidate>
+        <label for="input" class="sr-only">Client's message</label>
+        <textarea id="input" name="text" rows="7" maxlength="6000" spellcheck="false"
+          placeholder="e.g. Make a presentation in 10 slides on the topic computers"></textarea>
+        <div class="form-row">
+          <span id="counter" class="counter" aria-live="polite">0 / 6000</span>
+          <button id="analyze" class="btn btn-primary" type="submit">Review this request</button>
+        </div>
+        <p id="form-error" class="form-error" role="alert" hidden></p>
+      </form>
+
+      <div class="samples">
+        <span class="samples-label">No message handy? Try one:</span>
+        <button type="button" class="chip" data-sample="slides">10-slide presentation</button>
+        <button type="button" class="chip" data-sample="poster">Fest poster</button>
+        <button type="button" class="chip" data-sample="website">Café website (Hinglish)</button>
+      </div>
+
+      <p class="privacy">Your message is sent to Google's Gemini AI through our server to be analysed. We don't store it, and nothing is saved after you close this page.</p>
+    </section>
+
+    <!-- Loading -->
+    <section id="loading" class="loading" hidden aria-live="polite">
+      <div class="spinner" aria-hidden="true"></div>
+      <p>Reading the request and checking every quote…</p>
+    </section>
+
+    <!-- Step 2: review -->
+    <section id="review" class="review" hidden aria-labelledby="review-title">
+      <div class="review-head">
+        <div>
+          <h2 id="review-title" tabindex="-1">Draft brief</h2>
+          <p id="summary" class="summary"></p>
+          <p id="counts" class="counts"></p>
+        </div>
+        <button id="start-over" type="button" class="btn btn-ghost">New request</button>
+      </div>
+
+      <div class="review-grid">
+        <aside class="original" aria-labelledby="original-title">
+          <h3 id="original-title">What the client sent</h3>
+          <div id="original" class="original-text" tabindex="0"></div>
+          <p class="hint">Highlighted words are the exact phrases each Confirmed or Unclear point is based on.</p>
+        </aside>
+
+        <div class="points">
+          <p class="hint edit-hint">Every field below is editable. Fix anything before you copy.</p>
+          <div id="groups"></div>
+          <button id="add-point" type="button" class="btn btn-ghost add">+ Add a point</button>
+
+          <details class="reply-preview" id="reply-preview">
+            <summary>Preview the reply to the client</summary>
+            <pre id="reply-text"></pre>
+          </details>
+        </div>
+      </div>
+
+      <div class="actions" role="group" aria-label="Copy">
+        <button id="copy-brief" type="button" class="btn btn-secondary">Copy brief</button>
+        <button id="copy-reply" type="button" class="btn btn-primary">Copy reply to client</button>
+      </div>
+    </section>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </main>
+
+  <footer class="foot wrap">
+    <p>Built by team ScopeLock for CodeAstra India 2026. AI analysis by Google Gemini. A Confirmed label is shown only when the client's exact words are found in the message.</p>
+  </footer>
+
+  <template id="card-tpl">
+    <article class="card">
+      <div class="card-top">
+        <span class="tag tag-cat"></span>
+        <label class="prio">
+          <span class="sr-only">Priority</span>
+          <select class="prio-select">
+            <option value="blocker">Blocker</option>
+            <option value="scope_risk">Scope-risk</option>
+            <option value="nice_to_have">Nice-to-have</option>
+          </select>
+        </label>
+        <button type="button" class="icon-btn remove" aria-label="Remove this point" title="Remove">×</button>
+      </div>
+      <input class="label-input" type="text" maxlength="60" aria-label="Point name">
+      <textarea class="detail-input" rows="2" maxlength="300" aria-label="Detail"></textarea>
+      <blockquote class="quote" hidden></blockquote>
+      <p class="downgrade" hidden>The AI called this confirmed, but its quote wasn't found in the message, so it's shown as Unclear.</p>
+      <label class="q-label">
+        <span>Question for the client</span>
+        <textarea class="question-input" rows="2" maxlength="300"></textarea>
+      </label>
+    </article>
+  </template>
+</body>
+</html>

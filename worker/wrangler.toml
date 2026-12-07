@@ -1,0 +1,13 @@
+name = "briefready-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Model id from https://ai.google.dev/gemini-api/docs/models . Change here if Google renames it.
+GEMINI_MODEL = "gemini-3.8-flash"
+# Comma-separated list of sites allowed to call this API. Put your Vercel URL here,
+# e.g. "https://briefready.vercel.app". "*" allows any site.
+ALLOWED_ORIGINS = "*"
+
+# The key is a secret, never in this file:
+#   npx wrangler secret put GEMINI_API_KEY

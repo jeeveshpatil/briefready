@@ -1,0 +1,146 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  normalizeForMatch, quoteIsInText, locateQuote, verifyItems,
+  buildBriefText, buildClientReply, sortQuestions,
+} from "../public/js/brief.js";
+
+const SLIDES = "Make a presentation in 10 slides on the topic computers";
+
+test("exact quote is found", () => {
+  assert.equal(quoteIsInText("10 slides", SLIDES), true);
+  assert.equal(quoteIsInText("on the topic computers", SLIDES), true);
+});
+
+test("paraphrased or invented quote is rejected", () => {
+  assert.equal(quoteIsInText("ten slides", SLIDES), false);
+  assert.equal(quoteIsInText("for college students", SLIDES), false);
+  assert.equal(quoteIsInText("10 slides about computers", SLIDES), false);
+});
+
+test("matching is case-sensitive (exact words, not a lookalike)", () => {
+  assert.equal(quoteIsInText("MAKE A PRESENTATION", SLIDES), false);
+});
+
+test("curly quotes, dashes, nbsp and extra spaces are normalised", () => {
+  const text = "Deadline is “Friday” – not   later. Thanks";
+  assert.equal(quoteIsInText('"Friday" - not later. Thanks', text), true);
+  assert.equal(normalizeForMatch("  a \n\t b "), "a b");
+});
+
+test("empty and one-character quotes never count", () => {
+  assert.equal(quoteIsInText("", SLIDES), false);
+  assert.equal(quoteIsInText(" ", SLIDES), false);
+  assert.equal(quoteIsInText("a", SLIDES), false);
+});
+
+test("locateQuote maps back to the original text, across collapsed whitespace", () => {
+  const text = "Need a  poster\nfor the fest";
+  const r = locateQuote("poster for the", text);
+  assert.ok(r);
+  assert.equal(text.slice(r[0], r[1]), "poster\nfor the");
+  assert.equal(locateQuote("banner", text), null);
+});
+
+test("locateQuote works for Devanagari and emoji text", () => {
+  const text = "मुझे एक पोस्टर चाहिए 🎉 by Friday";
+  const r = locateQuote("पोस्टर चाहिए", text);
+  assert.ok(r);
+  assert.equal(text.slice(r[0], r[1]), "पोस्टर चाहिए");
+  const r2 = locateQuote("by Friday", text);
+  assert.equal(text.slice(r2[0], r2[1]), "by Friday");
+});
+
+test("confirmed item with a real quote stays confirmed and loses its question", () => {
+  const [it] = verifyItems([{ category: "confirmed", label: "Slide count", detail: "10 slides", quote: "10 slides", question: "x?", priority: "blocker" }], SLIDES);
+  assert.equal(it.category, "confirmed");
+  assert.equal(it.question, "");
+  assert.equal(it.downgraded, false);
+});
+
+test("confirmed item with a fabricated quote is downgraded to unclear with a question", () => {
+  const [it] = verifyItems([{ category: "confirmed", label: "Audience", detail: "College students", quote: "for college students", question: "", priority: "nice_to_have" }], SLIDES);
+  assert.equal(it.category, "unclear");
+  assert.equal(it.downgraded, true);
+  assert.equal(it.quote, "");
+  assert.match(it.question, /confirm/i);
+  assert.match(it.question, /College students/);
+  assert.equal(it.priority, "scope_risk", "a downgraded fact is at least a scope risk");
+});
+
+test("confirmed item with no quote at all is downgraded", () => {
+  const [it] = verifyItems([{ category: "confirmed", label: "Deadline", detail: "Next week", quote: "", question: "", priority: "blocker" }], SLIDES);
+  assert.equal(it.category, "unclear");
+  assert.equal(it.downgraded, true);
+});
+
+test("unclear item keeps only a real quote", () => {
+  const items = verifyItems([
+    { category: "unclear", label: "Topic", detail: "Very broad", quote: "computers", question: "Which part?", priority: "scope_risk" },
+    { category: "unclear", label: "Style", detail: "?", quote: "modern look", question: "", priority: "scope_risk" },
+  ], SLIDES);
+  assert.equal(items[0].quote, "computers");
+  assert.equal(items[1].quote, "");
+  assert.ok(items[1].question.length > 0, "fills a fallback question");
+});
+
+test("missing item never carries a quote and defaults to To be confirmed", () => {
+  const [it] = verifyItems([{ category: "missing", label: "Deadline", detail: "", quote: "10 slides", question: "When is it due?", priority: "blocker" }], SLIDES);
+  assert.equal(it.quote, "");
+  assert.equal(it.detail, "To be confirmed");
+});
+
+test("unknown category and priority fall back to the safe side", () => {
+  const [it] = verifyItems([{ category: "definitely_true", label: "Budget", detail: "₹5000", quote: "", question: "", priority: "urgent!!" }], SLIDES);
+  assert.equal(it.category, "unclear");
+  assert.equal(it.priority, "scope_risk");
+});
+
+test("garbage input does not throw", () => {
+  assert.deepEqual(verifyItems(null, SLIDES), []);
+  assert.deepEqual(verifyItems("nope", SLIDES), []);
+  const out = verifyItems([null, 5, "x", {}], SLIDES);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].category, "unclear");
+});
+
+test("output is capped at 40 items and long fields are clipped", () => {
+  const many = Array.from({ length: 100 }, () => ({ category: "missing", label: "L".repeat(500), detail: "d", quote: "", question: "q?", priority: "blocker" }));
+  const out = verifyItems(many, SLIDES);
+  assert.equal(out.length, 40);
+  assert.ok(out[0].label.length <= 60);
+});
+
+test("model text containing HTML stays plain text in copied output", () => {
+  const items = verifyItems([{ category: "missing", label: "<img src=x onerror=alert(1)>", detail: "", quote: "", question: "<script>alert(1)</script>?", priority: "blocker" }], SLIDES);
+  const reply = buildClientReply(items);
+  assert.ok(reply.includes("<script>alert(1)</script>?"), "kept verbatim as text, the page renders with textContent");
+});
+
+test("questions are ordered Blocker, Scope-risk, Nice-to-have", () => {
+  const items = verifyItems([
+    { category: "missing", label: "A", detail: "", quote: "", question: "nice?", priority: "nice_to_have" },
+    { category: "missing", label: "B", detail: "", quote: "", question: "block?", priority: "blocker" },
+    { category: "unclear", label: "C", detail: "", quote: "computers", question: "scope?", priority: "scope_risk" },
+    { category: "confirmed", label: "D", detail: "", quote: "10 slides", question: "", priority: "nice_to_have" },
+  ], SLIDES);
+  assert.deepEqual(sortQuestions(items).map((i) => i.question), ["block?", "scope?", "nice?"]);
+  const reply = buildClientReply(items);
+  assert.ok(reply.indexOf("block?") < reply.indexOf("scope?"));
+  assert.match(reply, /^Hi,/);
+});
+
+test("reply with no open questions says so instead of an empty list", () => {
+  const items = verifyItems([{ category: "confirmed", label: "Slides", detail: "10", quote: "10 slides", question: "", priority: "nice_to_have" }], SLIDES);
+  assert.match(buildClientReply(items), /everything I need/);
+});
+
+test("brief text groups points and marks missing ones To be confirmed", () => {
+  const items = verifyItems([
+    { category: "confirmed", label: "Slide count", detail: "10 slides", quote: "10 slides", question: "", priority: "nice_to_have" },
+    { category: "missing", label: "Deadline", detail: "", quote: "", question: "When?", priority: "blocker" },
+  ], SLIDES);
+  const t = buildBriefText(items);
+  assert.match(t, /CONFIRMED\n- Slide count: 10 slides \[client said: "10 slides"\]/);
+  assert.match(t, /MISSING\n- Deadline: To be confirmed \[Blocker\]/);
+});

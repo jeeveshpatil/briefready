@@ -1,0 +1,188 @@
+// BriefReady API: a Cloudflare Worker that is the only place the Gemini key lives.
+// POST /analyze  { "text": "<client message>" }  ->  { "summary": "...", "items": [...] }
+// Nothing is stored. The message text is never logged.
+
+import { buildGeminiRequest } from "./prompt.js";
+
+export const MAX_CHARS = 6000;
+export const MIN_CHARS = 10;
+const RATE_LIMIT = 10; // requests
+const RATE_WINDOW_MS = 60_000; // per minute, per IP, per Worker instance
+const GEMINI_TIMEOUT_MS = 30_000;
+const DEFAULT_MODEL = "gemini-3.8-flash"; // override with the GEMINI_MODEL variable
+
+// Best-effort limiter. Each Worker instance keeps its own counts, so this slows
+// down casual abuse but is not a hard global limit (documented in KNOWN_LIMITATIONS.md).
+const hits = new Map();
+export function rateLimited(ip, now = Date.now()) {
+  const list = (hits.get(ip) || []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (list.length >= RATE_LIMIT) {
+    hits.set(ip, list);
+    return true;
+  }
+  list.push(now);
+  hits.set(ip, list);
+  if (hits.size > 5000) hits.clear();
+  return false;
+}
+export function _resetRateLimit() {
+  hits.clear();
+}
+
+function corsHeaders(request, env) {
+  const origin = request.headers.get("Origin") || "";
+  const allowed = String(env.ALLOWED_ORIGINS || "*")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  let allow = "";
+  if (allowed.includes("*")) allow = "*";
+  else if (allowed.includes(origin)) allow = origin;
+  const h = {
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+  if (allow) h["Access-Control-Allow-Origin"] = allow;
+  return h;
+}
+
+function json(body, status, request, env, extra = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      ...corsHeaders(request, env),
+      ...extra,
+    },
+  });
+}
+
+function error(code, message, status, request, env, extra) {
+  return json({ error: { code, message } }, status, request, env, extra);
+}
+
+const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+
+// Keep only the fields we expect, with bounded sizes. Trust checks on quotes
+// happen in the page (public/js/brief.js), where the original text is shown.
+export function shapeResult(parsed) {
+  const items = Array.isArray(parsed?.items) ? parsed.items.slice(0, 40) : [];
+  return {
+    summary: str(parsed?.summary, 400),
+    items: items
+      .filter((it) => it && typeof it === "object")
+      .map((it) => ({
+        category: str(it.category, 20),
+        label: str(it.label, 80),
+        detail: str(it.detail, 400),
+        quote: str(it.quote, 400),
+        question: str(it.question, 400),
+        priority: str(it.priority, 20),
+      })),
+  };
+}
+
+export async function callGemini(text, env, fetchImpl = fetch) {
+  const model = env.GEMINI_MODEL || DEFAULT_MODEL;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), GEMINI_TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetchImpl(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify(buildGeminiRequest(text)),
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    const err = new Error(e?.name === "AbortError" ? "timeout" : "network");
+    err.kind = err.message;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!res.ok) {
+    const err = new Error(`upstream ${res.status}`);
+    err.kind = res.status === 429 ? "busy" : "upstream";
+    throw err;
+  }
+  const data = await res.json();
+  const cand = data?.candidates?.[0];
+  const raw = (cand?.content?.parts || []).map((p) => p?.text || "").join("");
+  if (!raw) {
+    const err = new Error("empty");
+    err.kind = data?.promptFeedback?.blockReason || cand?.finishReason === "SAFETY" ? "blocked" : "empty";
+    throw err;
+  }
+  try {
+    return shapeResult(JSON.parse(raw));
+  } catch {
+    const err = new Error("bad json");
+    err.kind = "bad_output";
+    throw err;
+  }
+}
+
+export default {
+  async fetch(request, env, ctx, fetchImpl = fetch) {
+    const url = new URL(request.url);
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+    }
+    if (url.pathname === "/health" && request.method === "GET") {
+      return json({ ok: true, model: env.GEMINI_MODEL || DEFAULT_MODEL, keyConfigured: Boolean(env.GEMINI_API_KEY) }, 200, request, env);
+    }
+    if (url.pathname !== "/analyze") return error("not_found", "Not found.", 404, request, env);
+    if (request.method !== "POST") return error("method", "Use POST.", 405, request, env);
+
+    if (!env.GEMINI_API_KEY) {
+      return error("not_configured", "The server is missing its AI key. Please tell the site owner.", 500, request, env);
+    }
+
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (rateLimited(ip)) {
+      return error("rate_limited", "Too many requests. Please wait a minute and try again.", 429, request, env, { "Retry-After": "60" });
+    }
+
+    const len = Number(request.headers.get("Content-Length") || 0);
+    if (len > MAX_CHARS * 4 + 1000) {
+      return error("too_long", `Please paste at most ${MAX_CHARS} characters.`, 413, request, env);
+    }
+
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return error("bad_request", "Send JSON like {\"text\": \"...\"}.", 400, request, env);
+    }
+    const text = typeof body?.text === "string" ? body.text.replace(/\u0000/g, "").trim() : null;
+    if (text === null) return error("bad_request", "The field \"text\" must be a string.", 400, request, env);
+    if (text.length < MIN_CHARS) return error("too_short", "Please paste the client's full message (at least a few words).", 400, request, env);
+    if (text.length > MAX_CHARS) return error("too_long", `Please paste at most ${MAX_CHARS} characters. This one has ${text.length}.`, 413, request, env);
+
+    try {
+      const result = await callGemini(text, env, fetchImpl);
+      if (!result.items.length) {
+        return error("bad_output", "The AI returned no points for this message. Please try again.", 502, request, env);
+      }
+      return json(result, 200, request, env);
+    } catch (e) {
+      const map = {
+        timeout: ["timeout", "The AI took too long to answer. Please try again.", 504],
+        busy: ["busy", "The AI service is busy right now. Please try again in a minute.", 503],
+        blocked: ["blocked", "The AI refused to process this message. Try removing unrelated content.", 422],
+        bad_output: ["bad_output", "The AI returned an answer we could not read. Please try again.", 502],
+        empty: ["bad_output", "The AI returned an empty answer. Please try again.", 502],
+      };
+      const [code, msg, status] = map[e.kind] || ["upstream", "Could not reach the AI service. Please try again.", 502];
+      console.log(JSON.stringify({ event: "analyze_failed", kind: e.kind || "unknown", chars: text.length }));
+      return error(code, msg, status, request, env);
+    }
+  },
+};

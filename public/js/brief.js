@@ -1,0 +1,170 @@
+// Pure logic shared by the page and the tests. No DOM access here.
+
+export const CATEGORIES = ["confirmed", "unclear", "missing"];
+export const PRIORITIES = ["blocker", "scope_risk", "nice_to_have"];
+
+export const CATEGORY_LABEL = {
+  confirmed: "Confirmed",
+  unclear: "Unclear",
+  missing: "Missing",
+};
+
+export const PRIORITY_LABEL = {
+  blocker: "Blocker",
+  scope_risk: "Scope-risk",
+  nice_to_have: "Nice-to-have",
+};
+
+const PRIORITY_RANK = { blocker: 0, scope_risk: 1, nice_to_have: 2 };
+
+// Normalise only what chat apps and models routinely change: curly quotes,
+// dashes, non-breaking spaces and runs of whitespace. Case and wording must match.
+export function normalizeForMatch(s) {
+  return String(s ?? "")
+    .replace(/[‘’‚‛′]/g, "'")
+    .replace(/[“”„‟″]/g, '"')
+    .replace(/[–—−]/g, "-")
+    .replace(/[   ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// True only when the quote is a non-trivial, exact (after normalisation) substring.
+export function quoteIsInText(quote, text) {
+  const q = normalizeForMatch(quote);
+  if (q.length < 2) return false;
+  return normalizeForMatch(text).includes(q);
+}
+
+// Find where a verified quote sits in the original text, so the page can highlight it.
+// Returns [start, end] in the ORIGINAL string, or null.
+export function locateQuote(quote, text) {
+  const q = normalizeForMatch(quote);
+  if (q.length < 2) return null;
+  // Build normalised text with a map back to original indices.
+  const src = String(text ?? "");
+  let norm = "";
+  const map = [];
+  let lastSpace = true; // trims leading whitespace
+  for (let i = 0; i < src.length; i++) {
+    const ch = /\s|[   ]/.test(src[i]) ? " " : normalizeForMatch(src[i]);
+    if (ch === " ") {
+      if (lastSpace) continue;
+      lastSpace = true;
+    } else {
+      lastSpace = false;
+    }
+    norm += ch;
+    map.push(i);
+  }
+  const at = norm.indexOf(q);
+  if (at === -1) return null;
+  return [map[at], map[at + q.length - 1] + 1];
+}
+
+function clip(s, n) {
+  s = String(s ?? "").trim();
+  return s.length > n ? s.slice(0, n - 1) + "…" : s;
+}
+
+/**
+ * Apply the trust rules to whatever the model returned.
+ * - A Confirmed item survives only if its quote is found in the original text.
+ *   Otherwise it becomes Unclear with a question, so a model mistake costs one
+ *   extra question instead of a false fact.
+ * - An Unclear item keeps its quote only if the quote is real.
+ * - A Missing item never carries a quote.
+ * - Unknown categories or priorities fall back to the safe side.
+ */
+export function verifyItems(items, originalText) {
+  if (!Array.isArray(items)) return [];
+  const out = [];
+  for (const raw of items.slice(0, 40)) {
+    if (!raw || typeof raw !== "object") continue;
+    let category = CATEGORIES.includes(raw.category) ? raw.category : "unclear";
+    let priority = PRIORITIES.includes(raw.priority) ? raw.priority : "scope_risk";
+    const label = clip(raw.label, 60) || "Point";
+    let detail = clip(raw.detail, 300);
+    let quote = clip(raw.quote, 300);
+    let question = clip(raw.question, 300);
+    let downgraded = false;
+
+    const quoteOk = quote ? quoteIsInText(quote, originalText) : false;
+
+    if (category === "confirmed") {
+      if (!quoteOk) {
+        category = "unclear";
+        downgraded = true;
+        quote = "";
+        if (priority === "nice_to_have") priority = "scope_risk";
+        if (!question) {
+          question = detail
+            ? `Can you confirm this: ${detail.replace(/[.?!]+$/, "")}?`
+            : `Can you confirm the ${label.toLowerCase()}?`;
+        }
+      } else {
+        question = ""; // confirmed points need no question
+      }
+    } else if (category === "unclear") {
+      if (!quoteOk) quote = "";
+    } else {
+      quote = "";
+    }
+
+    if (category !== "confirmed" && !question) {
+      question = `What should the ${label.toLowerCase()} be?`;
+    }
+    if (category === "missing" && !detail) detail = "To be confirmed";
+
+    out.push({ category, priority, label, detail, quote, question, downgraded });
+  }
+  return out;
+}
+
+export function sortQuestions(items) {
+  return items
+    .filter((it) => it.category !== "confirmed" && it.question)
+    .slice()
+    .sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
+}
+
+export function buildBriefText(items, { title = "Project brief" } = {}) {
+  const lines = [title, ""];
+  for (const cat of CATEGORIES) {
+    const group = items.filter((it) => it.category === cat);
+    if (!group.length) continue;
+    lines.push(`${CATEGORY_LABEL[cat].toUpperCase()}`);
+    for (const it of group) {
+      let line = `- ${it.label}: `;
+      if (cat === "missing") line += it.detail && it.detail !== "To be confirmed" ? `To be confirmed (${it.detail})` : "To be confirmed";
+      else line += it.detail || "(no detail)";
+      if (cat !== "missing" && it.quote) line += ` [client said: "${it.quote}"]`;
+      if (cat !== "confirmed") line += ` [${PRIORITY_LABEL[it.priority]}]`;
+      lines.push(line);
+    }
+    lines.push("");
+  }
+  return lines.join("\n").trim() + "\n";
+}
+
+export function buildClientReply(items, { greeting = "Hi," } = {}) {
+  const qs = sortQuestions(items);
+  if (!qs.length) {
+    return `${greeting}\n\nThanks for the details. I have everything I need to get started and will share a first draft soon.\n`;
+  }
+  const lines = [
+    greeting,
+    "",
+    "Thanks for reaching out. Before I start, could you help me with a few quick questions so I get it right the first time?",
+    "",
+  ];
+  qs.forEach((it, i) => lines.push(`${i + 1}. ${it.question}`));
+  lines.push("", "Once I have these, I'll confirm the scope and timeline.", "", "Thanks!");
+  return lines.join("\n") + "\n";
+}
+
+export function countByCategory(items) {
+  const c = { confirmed: 0, unclear: 0, missing: 0 };
+  for (const it of items) c[it.category]++;
+  return c;
+}

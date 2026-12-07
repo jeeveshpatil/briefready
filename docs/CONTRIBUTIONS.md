@@ -1,0 +1,25 @@
+# Contributions and AI use
+
+## Planned roles (from Round 1)
+- **Nakul Ghyar**: integration and deployment, team leader.
+- **Aarya Sabale**: interface (UI/UX).
+- **Yashita Agrawal**: Gemini instructions, JSON schema and API logic.
+- **Jeevesh Patil**: QA, edge-case testing, documentation.
+
+## How this repository was produced
+- The first full version of the code, tests and docs (commits on 7 Dec 2026) was written with **Claude** (Anthropic's Claude Code), working from the team's Round 1 plan and answers, in a session run by Jeevesh.
+- **Team members: add what each of you reviewed, changed or built below, with commit links, before submitting.** Judges may ask for proof of development, and the declaration on the form says the product is the team's own work.
+
+| Member | What they did | Commits / evidence |
+|---|---|---|
+| Nakul Ghyar | _to fill in_ | |
+| Aarya Sabale | _to fill in_ | |
+| Yashita Agrawal | _to fill in_ | |
+| Jeevesh Patil | Directed the build, set up the repo; _add testing sessions and review_ | |
+
+## AI tools used
+| Tool | Used for |
+|---|---|
+| Google Gemini API | Runs inside the product: analyses each pasted message. |
+| Claude (Claude Code) | Wrote much of the code, tests and documentation in this repo. |
+| Claude and Gemini (chat) | Helped organise the Round 1 plan document. |

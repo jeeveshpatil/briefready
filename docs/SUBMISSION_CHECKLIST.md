@@ -8,7 +8,7 @@ Submitted by the team leader only, on **both** Lufolio and the Google Form, befo
 | Team name (exactly as Round 1) | Ready | ScopeLock |
 | Leader name and Round 1 email | Nakul fills | Nakul Ghyar / his Round 1 email |
 | Member names | Ready | Nakul Ghyar, Aarya Sabale, Yashita Agrawal, Jeevesh Patil |
-| Live link | Deployed (AI key pending) | https://briefready-rouge.vercel.app/ |
+| Live link | Deployed | https://briefready-rouge.vercel.app/ |
 | Public repo | Ready | https://github.com/jeeveshpatil/briefready |
 | Updated PDF on Drive, anyone with link | **Team** | Update the Round 1 PDF with what shipped and what changed |
 | Features list | Ready | See `SUBMISSION_PACK.md` |

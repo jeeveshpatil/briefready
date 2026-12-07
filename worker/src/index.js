@@ -8,9 +8,10 @@ export const MAX_CHARS = 6000;
 export const MIN_CHARS = 10;
 const RATE_LIMIT = 10; // requests
 const RATE_WINDOW_MS = 60_000; // per minute, per IP, per Worker instance
-const GEMINI_TIMEOUT_MS = 25_000;
+const GEMINI_TIMEOUT_MS = 20_000;
 const DEFAULT_MODEL = "gemini-3.8-flash"; // override with the GEMINI_MODEL variable
-const DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite"; // used when the main model is overloaded; GEMINI_FALLBACK_MODEL="" turns it off
+// Tried in order when the main model is overloaded. GEMINI_FALLBACK_MODELS="" turns this off.
+const DEFAULT_FALLBACK_MODELS = "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite";
 
 // Best-effort limiter. Each Worker instance keeps its own counts, so this slows
 // down casual abuse but is not a hard global limit (documented in KNOWN_LIMITATIONS.md).
@@ -108,23 +109,26 @@ export function shapeResult(parsed) {
   };
 }
 
-// Try the main model; if Google says it is overloaded (429/500/503) or times out,
-// try the fallback model once. Other errors (bad key, bad request) are not retried.
-export async function callGemini(text, env, fetchImpl = fetch) {
+// Try the main model, then each fallback model once, if Google says a model is
+// overloaded (429/500/503), times out or can't be reached. Other errors (bad key,
+// bad request) stop at once.
+export function modelChain(env) {
   const primary = env.GEMINI_MODEL || DEFAULT_MODEL;
-  const fallback = env.GEMINI_FALLBACK_MODEL ?? DEFAULT_FALLBACK_MODEL;
-  const models = fallback && fallback !== primary ? [primary, fallback] : [primary];
-  // Each model gets two tries, a short pause apart: Google's "high demand" 503s are often momentary.
-  const attempts = models.flatMap((m) => [m, m]);
+  const raw = env.GEMINI_FALLBACK_MODELS ?? env.GEMINI_FALLBACK_MODEL ?? DEFAULT_FALLBACK_MODELS;
+  const fallbacks = String(raw).split(",").map((m) => m.trim()).filter(Boolean);
+  return [...new Set([primary, ...fallbacks])];
+}
+
+export async function callGemini(text, env, fetchImpl = fetch) {
+  const models = modelChain(env);
   let lastErr;
-  for (let i = 0; i < attempts.length; i++) {
+  for (let i = 0; i < models.length; i++) {
     try {
-      return await callGeminiModel(attempts[i], text, env, fetchImpl);
+      return await callGeminiModel(models[i], text, env, fetchImpl);
     } catch (e) {
       lastErr = e;
       if (!["busy", "timeout", "network"].includes(e.kind)) throw e;
-      if (e.kind === "timeout") i += i % 2 === 0 ? 1 : 0; // don't wait twice on a slow model
-      if (i < attempts.length - 1 && env.RETRY_DELAY_MS !== 0) await new Promise((r) => setTimeout(r, env.RETRY_DELAY_MS ?? 800));
+      if (i < models.length - 1 && env.RETRY_DELAY_MS !== 0) await new Promise((r) => setTimeout(r, env.RETRY_DELAY_MS ?? 400));
     }
   }
   throw lastErr;
@@ -183,7 +187,7 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(request, env) });
     }
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, model: env.GEMINI_MODEL || DEFAULT_MODEL, keyConfigured: Boolean(env.GEMINI_API_KEY) }, 200, request, env);
+      return json({ ok: true, model: env.GEMINI_MODEL || DEFAULT_MODEL, fallbacks: modelChain(env).slice(1), keyConfigured: Boolean(env.GEMINI_API_KEY) }, 200, request, env);
     }
     if (url.pathname !== "/analyze") return error("not_found", "Not found.", 404, request, env);
     if (request.method !== "POST") return error("method", "Use POST.", 405, request, env);

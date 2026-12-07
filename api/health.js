@@ -5,6 +5,7 @@ export async function GET(request) {
   return handler.fetch(new Request(url), {
     GEMINI_API_KEY: process.env.GEMINI_API_KEY,
     GEMINI_MODEL: process.env.GEMINI_MODEL,
+    GEMINI_FALLBACK_MODELS: process.env.GEMINI_FALLBACK_MODELS,
     ALLOWED_ORIGINS: "*",
   }, {});
 }

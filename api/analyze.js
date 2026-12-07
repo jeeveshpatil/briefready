@@ -9,7 +9,7 @@ function envFromProcess() {
     GEMINI_MODEL: process.env.GEMINI_MODEL,
     // Same-origin only by default: the page and API share one Vercel domain.
     ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS ?? "",
-    GEMINI_FALLBACK_MODEL: process.env.GEMINI_FALLBACK_MODEL,
+    GEMINI_FALLBACK_MODELS: process.env.GEMINI_FALLBACK_MODELS,
   };
 }
 

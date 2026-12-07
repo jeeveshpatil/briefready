@@ -116,7 +116,9 @@ test("routing and methods", async () => {
   const pre = await worker.fetch(req(null, { method: "OPTIONS" }), ENV, {}, f);
   assert.equal(pre.status, 204);
   const health = await (await worker.fetch(req(null, { method: "GET", path: "/health" }), ENV, {}, f)).json();
-  assert.deepEqual(health, { ok: true, model: "test-model", keyConfigured: true });
+  assert.equal(health.model, "test-model");
+  assert.equal(health.keyConfigured, true);
+  assert.ok(Array.isArray(health.fallbacks));
 });
 
 test("other sites are refused before Gemini is called", async () => {
@@ -190,22 +192,27 @@ test("upstream failures map to friendly errors", async () => {
   }
 });
 
-test("overloaded main model falls back to the second model once", async () => {
+test("overloaded models fall through the fallback list in order", async () => {
   const urls = [];
   const fetchImpl = async (url) => {
     urls.push(url);
     return urls.length <= 2 ? geminiReply({}, 503)() : geminiReply(GOOD)();
   };
-  const res = await worker.fetch(req({ text: "please make a poster" }), { ...ENV, GEMINI_FALLBACK_MODEL: "backup-model" }, {}, fetchImpl);
+  const res = await worker.fetch(req({ text: "please make a poster" }), { ...ENV, GEMINI_FALLBACK_MODELS: "backup-a, backup-b,test-model" }, {}, fetchImpl);
   assert.equal(res.status, 200);
-  assert.match(urls[0], /test-model/);
-  assert.match(urls[1], /test-model/, "main model is retried once");
-  assert.match(urls[2], /backup-model/);
+  assert.deepEqual(urls.map((u) => u.match(/models\/([^:]+)/)[1]), ["test-model", "backup-a", "backup-b"]);
+});
+
+test("all models overloaded gives a busy error after trying each once", async () => {
+  let calls = 0;
+  const res = await worker.fetch(req({ text: "please make a poster" }), { ...ENV, GEMINI_FALLBACK_MODELS: "a,b" }, {}, async () => { calls++; return geminiReply({}, 503)(); });
+  assert.equal(res.status, 503);
+  assert.equal(calls, 3);
 });
 
 test("a bad request is not retried on the fallback model", async () => {
   let calls = 0;
-  const res = await worker.fetch(req({ text: "please make a poster" }), { ...ENV, GEMINI_FALLBACK_MODEL: "backup-model" }, {}, async () => { calls++; return geminiReply({}, 400)(); });
+  const res = await worker.fetch(req({ text: "please make a poster" }), { ...ENV, GEMINI_FALLBACK_MODELS: "backup-model" }, {}, async () => { calls++; return geminiReply({}, 400)(); });
   assert.equal(res.status, 502);
   assert.equal(calls, 1);
 });

@@ -7,7 +7,9 @@ function envFromProcess() {
   return {
     GEMINI_API_KEY: process.env.GEMINI_API_KEY,
     GEMINI_MODEL: process.env.GEMINI_MODEL,
-    ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS || "*",
+    // Same-origin only by default: the page and API share one Vercel domain.
+    ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS ?? "",
+    GEMINI_FALLBACK_MODEL: process.env.GEMINI_FALLBACK_MODEL,
   };
 }
 
@@ -15,7 +17,8 @@ async function run(request) {
   const url = new URL(request.url);
   url.pathname = "/analyze";
   const headers = new Headers(request.headers);
-  const ip = (request.headers.get("x-forwarded-for") || "").split(",")[0].trim();
+  // x-real-ip is set by Vercel's edge and can't be forged by the client.
+  const ip = request.headers.get("x-real-ip") || (request.headers.get("x-forwarded-for") || "").split(",")[0].trim();
   if (ip) headers.set("CF-Connecting-IP", ip);
   const inner = new Request(url, {
     method: request.method,

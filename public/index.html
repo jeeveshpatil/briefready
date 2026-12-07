@@ -2,93 +2,134 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BriefReady: turn a client request into an honest brief</title>
-  <meta name="description" content="Paste what a client sent you. BriefReady shows what is confirmed, what is vague and what is missing, and drafts the questions to send back.">
-  <meta name="theme-color" content="#f6f3ec">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231d2a24'/><path d='M9 16.5l4.5 4.5L23 11' stroke='%23f6f3ec' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>BriefReady: find out what your client didn't say</title>
+  <meta name="description" content="Paste a client's request. BriefReady marks what they confirmed, what's vague and what's missing, and drafts the questions to send back.">
+  <meta name="theme-color" content="#f5f7fb">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%2316213e'/><rect x='7' y='12' width='18' height='8' rx='2' fill='%23ffe45c'/><path d='M9 16h14' stroke='%2316213e' stroke-width='2.4' stroke-linecap='round'/></svg>">
   <link rel="stylesheet" href="styles.css">
   <script src="config.js"></script>
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="top">
-    <div class="wrap top-inner">
-      <a class="brand" href="./" aria-label="BriefReady home">
-        <span class="brand-mark" aria-hidden="true">✓</span>
+
+  <header class="bar">
+    <div class="wrap bar-inner">
+      <a class="brand" href="./" aria-label="BriefReady, start over">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9"/><rect class="hl" x="7" y="12" width="18" height="8" rx="2"/><path d="M9 16h14"/></svg>
         <span>BriefReady</span>
       </a>
-      <p class="tagline">A brief that is honest about what it doesn't know.</p>
+      <span class="bar-note">For freelancers who get briefs in chat</span>
     </div>
   </header>
 
-  <main id="main" class="wrap">
-    <!-- Step 1: paste -->
-    <section id="intake" class="intake" aria-labelledby="intake-title">
-      <h1 id="intake-title">Paste the client's message</h1>
-      <p class="lede">Copy it straight from WhatsApp, Instagram or email. You'll see what they actually confirmed, which words are vague, and what they never said, with questions ready to send back.</p>
+  <main id="main">
+    <!-- Intake -->
+    <section id="intake" class="intake wrap" aria-labelledby="intake-title">
+      <div class="intro">
+        <h1 id="intake-title">Find out what your client didn't&nbsp;say.</h1>
+        <p class="lede">Paste the request as they sent it. BriefReady marks every phrase they actually committed to, flags the vague ones, and lists the decisions nobody mentioned, so you can ask before you quote.</p>
 
-      <form id="form" novalidate>
-        <label for="input" class="sr-only">Client's message</label>
-        <textarea id="input" name="text" rows="7" maxlength="6000" spellcheck="false"
-          placeholder="e.g. Make a presentation in 10 slides on the topic computers"></textarea>
-        <div class="form-row">
-          <span id="counter" class="counter" aria-live="polite">0 / 6000</span>
-          <button id="analyze" class="btn btn-primary" type="submit">Review this request</button>
-        </div>
-        <p id="form-error" class="form-error" role="alert" hidden></p>
-      </form>
-
-      <div class="samples">
-        <span class="samples-label">No message handy? Try one:</span>
-        <button type="button" class="chip" data-sample="slides">10-slide presentation</button>
-        <button type="button" class="chip" data-sample="poster">Fest poster</button>
-        <button type="button" class="chip" data-sample="website">Café website (Hinglish)</button>
+        <ul class="legend" aria-label="What the marks mean">
+          <li><mark class="m m-confirmed">Confirmed</mark><span>They said it. Shown only if their exact words are in the message.</span></li>
+          <li><mark class="m m-unclear">Unclear</mark><span>They said it, but it could mean two things. "Clean", "soon", "cheap".</span></li>
+          <li><span class="gap-pin">Missing</span><span>Never mentioned. Left as "to be confirmed", never guessed.</span></li>
+        </ul>
       </div>
 
-      <p class="privacy">Your message is sent to Google's Gemini AI through our server to be analysed. We don't store it, and nothing is saved after you close this page.</p>
+      <form id="form" class="composer" novalidate>
+        <div class="thread" aria-hidden="true">
+          <span class="who">Client</span>
+        </div>
+        <label for="input" class="sr-only">The client's message</label>
+        <div class="bubble bubble-in composer-bubble">
+          <textarea id="input" name="text" rows="6" maxlength="6000" spellcheck="false"
+            placeholder="Paste their message here, e.g. “Make a presentation in 10 slides on the topic computers”"></textarea>
+        </div>
+
+        <div class="quick" role="group" aria-label="Load an example request">
+          <span class="quick-label">Or try one:</span>
+          <button type="button" class="chip" data-sample="slides">10-slide deck</button>
+          <button type="button" class="chip" data-sample="poster">College fest poster</button>
+          <button type="button" class="chip" data-sample="website">Café website, in Hinglish</button>
+        </div>
+
+        <div class="send-row">
+          <span id="counter" class="counter" aria-live="polite">0 / 6000</span>
+          <button id="analyze" class="btn btn-go" type="submit">
+            <span class="btn-label">Check this request</span>
+            <kbd class="kbd" aria-hidden="true">Ctrl ↵</kbd>
+          </button>
+        </div>
+        <p id="form-error" class="form-error" role="alert" hidden></p>
+        <p class="privacy">Sent to Google Gemini through our server to be read. Not stored anywhere, not logged.</p>
+      </form>
     </section>
 
     <!-- Loading -->
-    <section id="loading" class="loading" hidden aria-live="polite">
-      <div class="spinner" aria-hidden="true"></div>
-      <p>Reading the request and checking every quote…</p>
+    <section id="loading" class="loading wrap" hidden aria-live="polite">
+      <div class="bubble bubble-in reading" aria-hidden="true">
+        <span class="line"></span><span class="line"></span><span class="line short"></span>
+      </div>
+      <p id="loading-text">Reading the request…</p>
     </section>
 
-    <!-- Step 2: review -->
-    <section id="review" class="review" hidden aria-labelledby="review-title">
-      <div class="review-head">
-        <div>
-          <h2 id="review-title" tabindex="-1">Draft brief</h2>
+    <!-- Review -->
+    <section id="review" class="review wrap" hidden aria-labelledby="review-title">
+      <div class="review-top">
+        <div class="review-head">
+          <h2 id="review-title" tabindex="-1">Your draft brief</h2>
           <p id="summary" class="summary"></p>
-          <p id="counts" class="counts"></p>
         </div>
-        <button id="start-over" type="button" class="btn btn-ghost">New request</button>
+        <div class="readiness" aria-live="polite">
+          <div id="meter" class="meter" role="img"></div>
+          <p id="counts" class="counts"></p>
+          <p id="readiness-text" class="readiness-text"></p>
+        </div>
       </div>
 
       <div class="review-grid">
-        <aside class="original" aria-labelledby="original-title">
-          <h3 id="original-title">What the client sent</h3>
-          <div id="original" class="original-text" tabindex="0"></div>
-          <p class="hint">Highlighted words are the exact phrases each Confirmed or Unclear point is based on.</p>
-        </aside>
-
-        <div class="points">
-          <p class="hint edit-hint">Every field below is editable. Fix anything before you copy.</p>
-          <div id="groups"></div>
-          <button id="add-point" type="button" class="btn btn-ghost add">+ Add a point</button>
-
-          <details class="reply-preview" id="reply-preview">
-            <summary>Preview the reply to the client</summary>
+        <!-- Conversation column -->
+        <div class="convo">
+          <div class="convo-in">
+          <div class="thread"><span class="who">Client</span></div>
+          <div id="original" class="bubble bubble-in original" tabindex="0" aria-label="The client's message, with marks"></div>
+          <div id="gaps" class="gaps" hidden>
+            <span class="gaps-label">Not mentioned at all</span>
+            <div id="gap-list" class="gap-list"></div>
+          </div>
+          </div>
+          <div class="convo-out">
+          <div class="thread thread-out"><span class="who">Your reply</span><span class="draft-tag">draft, updates as you edit</span></div>
+          <div id="reply-preview" class="bubble bubble-out">
             <pre id="reply-text"></pre>
-          </details>
+          </div>
+          <div class="reply-actions">
+            <button id="copy-reply" type="button" class="btn btn-go">Copy reply</button>
+          </div>
+          </div>
         </div>
-      </div>
 
-      <div class="actions" role="group" aria-label="Copy">
-        <button id="copy-brief" type="button" class="btn btn-secondary">Copy brief</button>
-        <button id="copy-reply" type="button" class="btn btn-primary">Copy reply to client</button>
+        <!-- Brief column -->
+        <div class="brief" aria-label="Brief points">
+          <div class="toolbar">
+            <div class="tabs" role="tablist" aria-label="Show points">
+              <button role="tab" class="tab" data-filter="all" aria-selected="true">All <span class="n" data-count="all"></span></button>
+              <button role="tab" class="tab" data-filter="open" aria-selected="false">To ask <span class="n" data-count="open"></span></button>
+              <button role="tab" class="tab" data-filter="confirmed" aria-selected="false">Confirmed <span class="n" data-count="confirmed"></span></button>
+            </div>
+            <button id="copy-brief" type="button" class="btn btn-quiet">Copy brief</button>
+          </div>
+
+          <p class="hint">Click any text to edit it. Hover a point to find it in the message.</p>
+          <div id="groups"></div>
+
+          <div class="brief-foot">
+            <button id="add-point" type="button" class="btn btn-quiet">Add a point the AI missed</button>
+            <button id="start-over" type="button" class="btn btn-quiet">Check another request</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -96,31 +137,36 @@
   </main>
 
   <footer class="foot wrap">
-    <p>Built by team ScopeLock for CodeAstra India 2026. AI analysis by Google Gemini. A Confirmed label is shown only when the client's exact words are found in the message.</p>
+    <p>Made by team ScopeLock for CodeAstra India 2026. Reading by Google Gemini; every Confirmed mark is checked against the client's own words in your browser. <a href="https://github.com/jeeveshpatil/briefready">Source on GitHub</a>.</p>
   </footer>
 
   <template id="card-tpl">
-    <article class="card">
-      <div class="card-top">
-        <span class="tag tag-cat"></span>
-        <label class="prio">
-          <span class="sr-only">Priority</span>
-          <select class="prio-select">
-            <option value="blocker">Blocker</option>
-            <option value="scope_risk">Scope-risk</option>
-            <option value="nice_to_have">Nice-to-have</option>
-          </select>
+    <article class="point">
+      <div class="point-rail" aria-hidden="true"></div>
+      <div class="point-body">
+        <div class="point-top">
+          <input class="label-input" type="text" maxlength="60" aria-label="Point name">
+          <label class="prio">
+            <span class="sr-only">Priority</span>
+            <select class="prio-select">
+              <option value="blocker">Blocker</option>
+              <option value="scope_risk">Scope risk</option>
+              <option value="nice_to_have">Nice to have</option>
+            </select>
+          </label>
+          <button type="button" class="icon-btn remove" aria-label="Remove this point" title="Remove">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+          </button>
+        </div>
+        <textarea class="detail-input" rows="1" maxlength="300" aria-label="Detail"></textarea>
+        <p class="quote" hidden></p>
+        <p class="downgrade" hidden>The AI called this confirmed, but those words aren't in the message. Ask to be sure.</p>
+        <label class="q-label">
+          <span class="sr-only">Question for the client</span>
+          <span class="q-mark" aria-hidden="true">?</span>
+          <textarea class="question-input" rows="1" maxlength="300" aria-label="Question for the client"></textarea>
         </label>
-        <button type="button" class="icon-btn remove" aria-label="Remove this point" title="Remove">×</button>
       </div>
-      <input class="label-input" type="text" maxlength="60" aria-label="Point name">
-      <textarea class="detail-input" rows="2" maxlength="300" aria-label="Detail"></textarea>
-      <blockquote class="quote" hidden></blockquote>
-      <p class="downgrade" hidden>The AI called this confirmed, but its quote wasn't found in the message, so it's shown as Unclear.</p>
-      <label class="q-label">
-        <span>Question for the client</span>
-        <textarea class="question-input" rows="2" maxlength="300"></textarea>
-      </label>
     </article>
   </template>
 </body>

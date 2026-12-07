@@ -49,22 +49,23 @@ test("desktop: full flow with verified quotes, downgrade, edit and copy", async 
   }
   await analyse(page);
 
-  assert.equal(await page.locator(".card.confirmed").count(), 1, "fabricated 'for school students' is not confirmed");
-  assert.equal(await page.locator(".card.unclear").count(), 2);
+  assert.equal(await page.locator(".point.confirmed").count(), 1, "fabricated 'for school students' is not confirmed");
+  assert.equal(await page.locator(".point.unclear").count(), 2);
   assert.equal(await page.locator(".downgrade:not([hidden])").count(), 1);
-  assert.equal(await page.locator(".card.missing").count(), 3);
+  assert.equal(await page.locator(".point.missing").count(), 3);
   assert.deepEqual(await page.locator("#original mark").allTextContents(), ["10 slides", "on the topic computers"]);
-  assert.match(await page.textContent("#counts"), /1 Confirmed.*2 Unclear.*3 Missing/);
+  assert.match(await page.textContent("#counts"), /1 confirmed.*2 unclear.*3 missing/);
+  assert.match(await page.textContent("#readiness-text"), /Ask 2 blocker questions/);
+  assert.deepEqual(await page.locator("#gap-list .gap-pin").allTextContents(), ["Deadline", "Content source", "File format"]);
 
   // Edit a question, change a priority, and check the reply follows.
-  const lastQ = page.locator(".card.missing .question-input").last();
+  const lastQ = page.locator(".point.missing .question-input").last();
   await lastQ.fill("PowerPoint or PDF?");
-  await page.locator(".card.missing .prio-select").last().selectOption("blocker");
-  await page.click("#reply-preview summary");
+  await page.locator(".point.missing .prio-select").last().selectOption("blocker");
   const reply = await page.textContent("#reply-text");
   assert.match(reply, /PowerPoint or PDF\?/);
   assert.ok(reply.indexOf("When do you need") < reply.indexOf("Which part of computers"), "blockers before scope-risk");
-  if (SHOTS) { await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: `${SHOTS}/2-review-desktop.png`, fullPage: true }); }
+  if (SHOTS) { await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(1200); await page.screenshot({ path: `${SHOTS}/2-review-desktop.png`, fullPage: true }); }
 
   await page.click("#copy-reply");
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^Hi,/);
@@ -73,12 +74,27 @@ test("desktop: full flow with verified quotes, downgrade, edit and copy", async 
   assert.match(brief, /CONFIRMED\n- Slide count: 10 slides/);
   assert.match(brief, /Audience: School students \[Scope-risk\]|Audience/);
 
+  // Tabs filter the list.
+  await page.click('.tab[data-filter="confirmed"]');
+  assert.equal(await page.locator(".point").count(), 1);
+  await page.click('.tab[data-filter="open"]');
+  assert.equal(await page.locator(".point").count(), 5);
+  await page.click('.tab[data-filter="all"]');
+
+  // Clicking a mark or a gap pin jumps to its point.
+  await page.locator("#original mark").first().click();
+  assert.equal(await page.locator(".point.flash .label-input").inputValue(), "Slide count");
+  await page.locator("#gap-list .gap-pin", { hasText: "Deadline" }).click();
+  assert.equal(await page.locator(".point.flash .label-input").inputValue(), "Deadline");
+
+  // Ctrl+Enter submits from the text box (checked later in the mobile test).
+
   // Remove and add points.
-  const before = await page.locator(".card").count();
-  await page.locator(".card .remove").first().click();
-  assert.equal(await page.locator(".card").count(), before - 1);
+  const before = await page.locator(".point").count();
+  await page.locator(".point .remove").first().click();
+  await page.waitForFunction((n) => document.querySelectorAll(".point").length === n, before - 1);
   await page.click("#add-point");
-  assert.equal(await page.locator(".card").count(), before);
+  assert.equal(await page.locator(".point").count(), before);
 
   await page.click("#start-over");
   assert.equal(await page.inputValue("#input"), TEXT, "the pasted text is kept");
@@ -89,12 +105,15 @@ test("desktop: full flow with verified quotes, downgrade, edit and copy", async 
 test("mobile: layout fits a phone and copy bar is reachable", async () => {
   const ctx = await browser.newContext({ ...require("playwright").devices["Pixel 7"] });
   const page = await ctx.newPage();
-  if (SHOTS) { await page.goto(base); await page.screenshot({ path: `${SHOTS}/3-paste-mobile.png` }); }
-  await analyse(page);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  await page.goto(base);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/3-paste-mobile.png`, fullPage: true });
+  await page.fill("#input", TEXT);
+  await page.press("#input", "Control+Enter");
+  await page.waitForSelector("#review:not([hidden])");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > screen.width || window.innerWidth > screen.width);
   assert.equal(overflow, false, "no horizontal scroll");
   assert.ok(await page.isVisible("#copy-reply"));
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/4-review-mobile.png` });
+  if (SHOTS) { await page.waitForTimeout(1200); await page.screenshot({ path: `${SHOTS}/4-review-mobile.png`, fullPage: true }); }
   await ctx.close();
 });
 

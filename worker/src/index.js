@@ -26,13 +26,34 @@ export function rateLimited(ip, now = Date.now()) {
   if (hits.size > 5000) hits.clear();
   return false;
 }
+// Also cap total traffic per instance, so a botnet spread over many IPs can't
+// burn the whole Gemini quota quickly.
+const GLOBAL_LIMIT = 120; // requests per minute per instance
+let globalHits = [];
+export function globallyLimited(now = Date.now()) {
+  globalHits = globalHits.filter((t) => now - t < RATE_WINDOW_MS);
+  if (globalHits.length >= GLOBAL_LIMIT) return true;
+  globalHits.push(now);
+  return false;
+}
 export function _resetRateLimit() {
   hits.clear();
+  globalHits = [];
+}
+
+// A browser on another site may still *send* a simple POST even when CORS hides
+// the answer. Refuse it outright, so other sites can't spend our quota.
+export function originAllowed(request, env) {
+  const origin = request.headers.get("Origin");
+  if (!origin) return true; // same-origin GETs, curl, server-to-server
+  if (origin === new URL(request.url).origin) return true;
+  const allowed = String(env.ALLOWED_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return allowed.includes("*") || allowed.includes(origin);
 }
 
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin") || "";
-  const allowed = String(env.ALLOWED_ORIGINS || "*")
+  const allowed = String(env.ALLOWED_ORIGINS ?? "*")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
@@ -167,8 +188,16 @@ export default {
       return error("not_configured", "The server is missing its AI key. Please tell the site owner.", 500, request, env);
     }
 
+    if (!originAllowed(request, env)) {
+      return error("forbidden_origin", "This site is not allowed to use the BriefReady API.", 403, request, env);
+    }
+    const ctype = request.headers.get("Content-Type") || "";
+    if (!ctype.toLowerCase().startsWith("application/json")) {
+      return error("bad_request", "Send JSON with Content-Type: application/json.", 415, request, env);
+    }
+
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-    if (rateLimited(ip)) {
+    if (rateLimited(ip) || globallyLimited()) {
       return error("rate_limited", "Too many requests. Please wait a minute and try again.", 429, request, env, { "Retry-After": "60" });
     }
 
@@ -183,7 +212,8 @@ export default {
     } catch {
       return error("bad_request", "Send JSON like {\"text\": \"...\"}.", 400, request, env);
     }
-    const text = typeof body?.text === "string" ? body.text.replace(/\u0000/g, "").trim() : null;
+    // Drop control characters (keep tabs and line breaks).
+    const text = typeof body?.text === "string" ? body.text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim() : null;
     if (text === null) return error("bad_request", "The field \"text\" must be a string.", 400, request, env);
     if (text.length < MIN_CHARS) return error("too_short", "Please paste the client's full message (at least a few words).", 400, request, env);
     if (text.length > MAX_CHARS) return error("too_long", `Please paste at most ${MAX_CHARS} characters. This one has ${text.length}.`, 413, request, env);

@@ -119,9 +119,39 @@ test("routing and methods", async () => {
   assert.deepEqual(health, { ok: true, model: "test-model", keyConfigured: true });
 });
 
-test("CORS: other origins get no allow header", async () => {
-  const res = await worker.fetch(req({ text: "please make a poster" }, { origin: "https://evil.example" }), ENV, {}, geminiReply(GOOD));
+test("other sites are refused before Gemini is called", async () => {
+  let called = false;
+  const res = await worker.fetch(req({ text: "please make a poster" }, { origin: "https://evil.example" }), ENV, {}, async () => { called = true; });
+  assert.equal(res.status, 403);
   assert.equal(res.headers.get("Access-Control-Allow-Origin"), null);
+  assert.equal(called, false);
+});
+
+test("same-origin requests pass with an empty allowlist", async () => {
+  const res = await worker.fetch(req({ text: "please make a poster" }, { origin: "https://api.example" }), { ...ENV, ALLOWED_ORIGINS: "" }, {}, geminiReply(GOOD));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), null);
+});
+
+test("non-JSON content type is refused (forces a CORS preflight for other sites)", async () => {
+  const r = new Request("https://api.example/analyze", { method: "POST", headers: { "Content-Type": "text/plain", Origin: "https://briefready.example" }, body: JSON.stringify({ text: "please make a poster" }) });
+  assert.equal((await worker.fetch(r, ENV, {}, geminiReply(GOOD))).status, 415);
+});
+
+test("global cap stops traffic spread over many IPs", async () => {
+  const f = geminiReply(GOOD);
+  let last;
+  for (let i = 0; i < 121; i++) last = await worker.fetch(req({ text: "please make a poster" }, { ip: `10.0.${Math.floor(i / 250)}.${i % 250}` }), ENV, {}, f);
+  assert.equal(last.status, 429);
+});
+
+test("control characters are stripped before sending to Gemini", async () => {
+  let sent;
+  const fetchImpl = async (url, init) => { sent = JSON.parse(init.body); return geminiReply(GOOD)(); };
+  await worker.fetch(req({ text: "make\u0000 a\u001b poster\nplease\tnow" }), ENV, {}, fetchImpl);
+  const t = sent.contents[0].parts[0].text;
+  assert.ok(!/[\u0000\u001b]/.test(t));
+  assert.ok(t.includes("make a poster\nplease\tnow"));
 });
 
 test("missing key gives a clear 500 without calling Gemini", async () => {

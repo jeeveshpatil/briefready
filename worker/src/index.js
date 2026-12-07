@@ -107,6 +107,10 @@ export async function callGemini(text, env, fetchImpl = fetch) {
     clearTimeout(timer);
   }
   if (!res.ok) {
+    // Log Google's own error text (never the client's message) to help diagnose.
+    let detail = "";
+    try { detail = String((await res.json())?.error?.message || "").slice(0, 300); } catch { /* ignore */ }
+    console.log(JSON.stringify({ event: "gemini_error", status: res.status, model, detail }));
     const err = new Error(`upstream ${res.status}`);
     err.kind = res.status === 429 ? "busy" : "upstream";
     throw err;

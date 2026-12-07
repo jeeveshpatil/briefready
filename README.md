@@ -14,7 +14,7 @@ Team **ScopeLock**, built for CodeAstra India 2026 (Round 2: The Build).
 
 ## Try it
 
-Live: _add the Vercel URL here after deploying_
+Live: https://briefready-rouge.vercel.app/
 
 No message handy? The page has three sample requests you can load with one click.
 

@@ -39,7 +39,7 @@ More detail: [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md).
 Needs Node 20+.
 
 ```bash
-npm test                 # 37 unit tests: quote checks, injection, validation, errors
+npm test                 # 42 unit tests: quote checks, injection, validation, errors
 npm run test:e2e         # 4 browser tests (needs Playwright + Chromium)
 ```
 
@@ -62,6 +62,7 @@ Then set `window.BRIEFREADY_API = "http://localhost:8787"` in `public/config.js`
 ## Docs
 
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
+- [Security review](docs/SECURITY.md)
 - [Test report](docs/TEST_REPORT.md)
 - [Competition requirements](docs/COMPETITION_REQUIREMENTS.md) and [compliance checklist](docs/COMPLIANCE_CHECKLIST.md)
 - [Submission checklist](docs/SUBMISSION_CHECKLIST.md)

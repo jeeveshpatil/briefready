@@ -8,8 +8,9 @@ export const MAX_CHARS = 6000;
 export const MIN_CHARS = 10;
 const RATE_LIMIT = 10; // requests
 const RATE_WINDOW_MS = 60_000; // per minute, per IP, per Worker instance
-const GEMINI_TIMEOUT_MS = 30_000;
+const GEMINI_TIMEOUT_MS = 25_000;
 const DEFAULT_MODEL = "gemini-3.8-flash"; // override with the GEMINI_MODEL variable
+const DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite"; // used when the main model is overloaded; GEMINI_FALLBACK_MODEL="" turns it off
 
 // Best-effort limiter. Each Worker instance keeps its own counts, so this slows
 // down casual abuse but is not a hard global limit (documented in KNOWN_LIMITATIONS.md).
@@ -86,8 +87,25 @@ export function shapeResult(parsed) {
   };
 }
 
+// Try the main model; if Google says it is overloaded (429/500/503) or times out,
+// try the fallback model once. Other errors (bad key, bad request) are not retried.
 export async function callGemini(text, env, fetchImpl = fetch) {
-  const model = env.GEMINI_MODEL || DEFAULT_MODEL;
+  const primary = env.GEMINI_MODEL || DEFAULT_MODEL;
+  const fallback = env.GEMINI_FALLBACK_MODEL ?? DEFAULT_FALLBACK_MODEL;
+  const models = fallback && fallback !== primary ? [primary, fallback] : [primary];
+  let lastErr;
+  for (const model of models) {
+    try {
+      return await callGeminiModel(model, text, env, fetchImpl);
+    } catch (e) {
+      lastErr = e;
+      if (!["busy", "timeout", "network"].includes(e.kind)) throw e;
+    }
+  }
+  throw lastErr;
+}
+
+async function callGeminiModel(model, text, env, fetchImpl) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), GEMINI_TIMEOUT_MS);
@@ -112,7 +130,7 @@ export async function callGemini(text, env, fetchImpl = fetch) {
     try { detail = String((await res.json())?.error?.message || "").slice(0, 300); } catch { /* ignore */ }
     console.log(JSON.stringify({ event: "gemini_error", status: res.status, model, detail }));
     const err = new Error(`upstream ${res.status}`);
-    err.kind = res.status === 429 ? "busy" : "upstream";
+    err.kind = [429, 500, 503].includes(res.status) ? "busy" : "upstream";
     throw err;
   }
   const data = await res.json();

@@ -144,7 +144,8 @@ test("rate limit: 11th request in a minute from one IP is refused", async () => 
 test("upstream failures map to friendly errors", async () => {
   const cases = [
     [geminiReply({}, 429), 503, "busy"],
-    [geminiReply({}, 500), 502, "upstream"],
+    [geminiReply({}, 500), 503, "busy"],
+    [geminiReply({}, 400), 502, "upstream"],
     [async () => { throw new TypeError("fetch failed"); }, 502, "upstream"],
     [async () => { const e = new Error("aborted"); e.name = "AbortError"; throw e; }, 504, "timeout"],
     [async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "not json" }] } }] })), 502, "bad_output"],
@@ -157,6 +158,25 @@ test("upstream failures map to friendly errors", async () => {
     assert.equal(res.status, status, code);
     assert.equal((await res.json()).error.code, code);
   }
+});
+
+test("overloaded main model falls back to the second model once", async () => {
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(url);
+    return urls.length === 1 ? geminiReply({}, 503)() : geminiReply(GOOD)();
+  };
+  const res = await worker.fetch(req({ text: "please make a poster" }), { ...ENV, GEMINI_FALLBACK_MODEL: "backup-model" }, {}, fetchImpl);
+  assert.equal(res.status, 200);
+  assert.match(urls[0], /test-model/);
+  assert.match(urls[1], /backup-model/);
+});
+
+test("a bad request is not retried on the fallback model", async () => {
+  let calls = 0;
+  const res = await worker.fetch(req({ text: "please make a poster" }), { ...ENV, GEMINI_FALLBACK_MODEL: "backup-model" }, {}, async () => { calls++; return geminiReply({}, 400)(); });
+  assert.equal(res.status, 502);
+  assert.equal(calls, 1);
 });
 
 test("the message text is never logged", async () => {

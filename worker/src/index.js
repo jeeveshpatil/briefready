@@ -114,13 +114,17 @@ export async function callGemini(text, env, fetchImpl = fetch) {
   const primary = env.GEMINI_MODEL || DEFAULT_MODEL;
   const fallback = env.GEMINI_FALLBACK_MODEL ?? DEFAULT_FALLBACK_MODEL;
   const models = fallback && fallback !== primary ? [primary, fallback] : [primary];
+  // Each model gets two tries, a short pause apart: Google's "high demand" 503s are often momentary.
+  const attempts = models.flatMap((m) => [m, m]);
   let lastErr;
-  for (const model of models) {
+  for (let i = 0; i < attempts.length; i++) {
     try {
-      return await callGeminiModel(model, text, env, fetchImpl);
+      return await callGeminiModel(attempts[i], text, env, fetchImpl);
     } catch (e) {
       lastErr = e;
       if (!["busy", "timeout", "network"].includes(e.kind)) throw e;
+      if (e.kind === "timeout") i += i % 2 === 0 ? 1 : 0; // don't wait twice on a slow model
+      if (i < attempts.length - 1 && env.RETRY_DELAY_MS !== 0) await new Promise((r) => setTimeout(r, env.RETRY_DELAY_MS ?? 800));
     }
   }
   throw lastErr;

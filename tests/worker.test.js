@@ -4,7 +4,7 @@ import worker, { _resetRateLimit, MAX_CHARS } from "../worker/src/index.js";
 import { SYSTEM_INSTRUCTION, wrapClientMessage, buildGeminiRequest } from "../worker/src/prompt.js";
 import { verifyItems } from "../public/js/brief.js";
 
-const ENV = { GEMINI_API_KEY: "test-key", GEMINI_MODEL: "test-model", ALLOWED_ORIGINS: "https://briefready.example" };
+const ENV = { GEMINI_API_KEY: "test-key", GEMINI_MODEL: "test-model", ALLOWED_ORIGINS: "https://briefready.example", RETRY_DELAY_MS: 0 };
 
 function geminiReply(obj, status = 200) {
   return async () => new Response(JSON.stringify(
@@ -194,12 +194,13 @@ test("overloaded main model falls back to the second model once", async () => {
   const urls = [];
   const fetchImpl = async (url) => {
     urls.push(url);
-    return urls.length === 1 ? geminiReply({}, 503)() : geminiReply(GOOD)();
+    return urls.length <= 2 ? geminiReply({}, 503)() : geminiReply(GOOD)();
   };
   const res = await worker.fetch(req({ text: "please make a poster" }), { ...ENV, GEMINI_FALLBACK_MODEL: "backup-model" }, {}, fetchImpl);
   assert.equal(res.status, 200);
   assert.match(urls[0], /test-model/);
-  assert.match(urls[1], /backup-model/);
+  assert.match(urls[1], /test-model/, "main model is retried once");
+  assert.match(urls[2], /backup-model/);
 });
 
 test("a bad request is not retried on the fallback model", async () => {

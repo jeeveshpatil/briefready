@@ -84,11 +84,20 @@ els.form.addEventListener("submit", async (e) => {
   show("loading");
   startLoadingText();
   try {
-    const res = await fetch(`${API}/analyze`, {
+    const send = () => fetch(`${API}/analyze`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
     });
+    let res = await send();
+    if (res.status === 503) {
+      // Google's AI is briefly overloaded: wait a moment and try once more.
+      clearInterval(loadingTimer);
+      els.loadingText.textContent = "Google's AI is busy. Trying again in a few seconds…";
+      await new Promise((r) => setTimeout(r, 4000));
+      els.loadingText.textContent = "Reading the request…";
+      res = await send();
+    }
     let data = null;
     try { data = await res.json(); } catch { /* handled below */ }
     if (!res.ok || !data || data.error) {

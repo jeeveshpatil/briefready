@@ -43,9 +43,11 @@ export function createStudio({ buildReply, isActive }) {
     ed.text.classList.toggle("empty", !text.trim());
     if (s.mode === "edit") sizeEditor();
 
+    // "Edited" means the person typed; changes that only follow the points are "Updated".
     const modified = d.isModified;
-    ed.status.dataset.state = modified ? "edited" : "original";
-    ed.status.textContent = modified ? "Edited" : "Original";
+    const typed = d.handEdited && modified;
+    ed.status.dataset.state = typed ? "edited" : modified ? "updated" : "original";
+    ed.status.textContent = typed ? "Edited" : modified ? "Updated from points" : "Original";
     updateMeta();
 
     const w = countWords(text), c = countChars(text);
@@ -56,11 +58,13 @@ export function createStudio({ buildReply, isActive }) {
     ed.state.textContent = d.isEmpty
       ? "The reply is empty. Write something, or revert to the original."
       : s.mode === "preview" ? "Previewing. This is what will be sent."
-      : d.handEdited ? "Your edits are kept. Send or copy uses this version." : "Follows your points until you type in it.";
+      : typed ? "Your edits are kept. Send or copy uses this version."
+      : d.handEdited ? "The first draft is kept as it was. Send or copy uses this version."
+      : "Follows your points until you type in it.";
 
     actions("undo").forEach((b) => (b.disabled = !d.canUndo));
     actions("redo").forEach((b) => (b.disabled = !d.canRedo));
-    actions("revert").forEach((b) => (b.disabled = !modified && !d.handEdited));
+    actions("revert").forEach((b) => (b.disabled = !typed));
     ["copy", "send"].forEach((a) => actions(a).forEach((b) => (b.disabled = d.isEmpty)));
     ed.rebuild.hidden = !(d.handEdited && s.pointsChanged);
     ed.tone.value = s.tone;
@@ -73,8 +77,9 @@ export function createStudio({ buildReply, isActive }) {
   function updateMeta() {
     const d = s.draft;
     if (!d) return;
-    ed.meta.textContent = d.isModified
+    ed.meta.textContent = d.handEdited && d.isModified
       ? `Edited ${timeAgo(d.changedAt)}. The original is kept, so you can go back to it at any time.`
+      : d.isModified ? "Updated to match your points. Click the text to change anything."
       : "Written from your points. Click the text to change anything.";
   }
   setInterval(updateMeta, 30_000);
@@ -144,8 +149,11 @@ export function createStudio({ buildReply, isActive }) {
       });
       if (!ok) return;
     }
-    d.revert();
-    s.pointsChanged = false;
+    // If the points changed since the first draft, keep the original on screen and offer a rewrite.
+    const built = buildReply(s.tone);
+    const stale = built !== d.original;
+    d.revert({ hold: stale });
+    s.pointsChanged = stale;
     render({ caret: 0 });
     toast("Back to the original reply");
   });

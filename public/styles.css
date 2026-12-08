@@ -444,7 +444,7 @@ h2:focus { outline: none; }
 
 /* Hints that match the device: hover wording for mice, tap wording for touch screens. */
 .hint-touch { display: none; }
-@media (hover: none) { .hint-hover { display: none; } .hint-touch { display: inline; } }
+@media (hover: none), (pointer: coarse) { .hint-hover { display: none; } .hint-touch { display: inline; } }
 
 /* Mark as answered / Reopen */
 .point-actions { display: flex; align-items: center; gap: 10px; justify-content: flex-end; margin-top: 6px; }
@@ -457,3 +457,14 @@ h2:focus { outline: none; }
 /* Back to your brief, next to the main button */
 .send-row { flex-wrap: wrap; }
 .back-btn { margin-left: auto; }
+
+/* A point the freelancer answered: their word, not the client's. */
+.m-answered { background-image: linear-gradient(var(--a-mark, #cdd6ff), var(--a-mark, #cdd6ff)); text-decoration: underline dashed 1.5px; text-underline-offset: 3px; }
+
+/* Phone dock: a labelled way back to the reply, and a send button that keeps its margin. */
+@media (max-width: 939px) {
+  .dock-jump { width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; font: 700 .85rem/1 var(--text); color: var(--signal-text); }
+  .dock-send, .dock-send:hover { min-width: 0; padding: 0 14px; }
+}
+/* Desktop: the last lines of the reply can scroll clear of the sticky footer. */
+@media (min-width: 940px) { .reply-editor { padding-bottom: 72px; } }

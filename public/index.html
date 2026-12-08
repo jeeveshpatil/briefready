@@ -117,7 +117,7 @@
         <div class="convo">
           <div class="convo-in">
           <div class="thread"><span class="who">Client</span></div>
-          <div id="original" class="bubble bubble-in original" tabindex="0" aria-label="The client's message, with marks"></div>
+          <div id="original" class="bubble bubble-in original" tabindex="0" role="region" aria-label="The client's message, with marks"></div>
           <div id="gaps" class="gaps" hidden>
             <span class="gaps-label">Not mentioned at all</span>
             <div id="gap-list" class="gap-list"></div>
@@ -129,7 +129,7 @@
               <div class="studio-title-row">
                 <h3 id="studio-title" class="studio-title">Your reply</h3>
                 <span class="badge-ai"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l1.6 4.4L14 7.5l-4.4 1.6L8 13.5l-1.6-4.4L2 7.5l4.4-1.6z"/></svg>AI draft</span>
-                <span id="reply-status" class="status" data-state="original">Original</span>
+                <span id="reply-status" class="status" data-state="original" role="status">Original</span>
                 <label class="tone"><span>Tone</span><select id="reply-tone" aria-label="Tone of the reply"></select></label>
               </div>
               <p id="reply-meta" class="studio-meta">Written from your points. Click the text to change anything.</p>
@@ -198,12 +198,12 @@
 
             <!-- phone: compact tool bar at the bottom -->
             <div class="studio-dock" role="toolbar" aria-label="Reply tools">
-              <button type="button" class="dock-btn" data-action="jump" aria-label="Show the reply"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5A2 2 0 015.5 3.5h9a2 2 0 012 2v6a2 2 0 01-2 2H9l-4 3v-3h0a1.5 1.5 0 01-1.5-1.5z"/></svg></button>
+              <button type="button" class="dock-btn dock-jump" data-action="jump"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5A2 2 0 015.5 3.5h9a2 2 0 012 2v6a2 2 0 01-2 2H9l-4 3v-3h0a1.5 1.5 0 01-1.5-1.5z"/></svg><span>Reply</span></button>
               <button type="button" class="dock-btn" data-action="undo" aria-label="Undo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5L3.5 9l4 4"/><path d="M4 9h8a4.5 4.5 0 010 9h-2"/></svg></button>
               <button type="button" class="dock-btn" data-action="redo" aria-label="Redo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 5l4 4-4 4"/><path d="M16 9H8a4.5 4.5 0 000 9h2"/></svg></button>
               <button type="button" class="dock-btn" data-action="mode-toggle" aria-label="Preview" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.5"/></svg></button>
               <button type="button" class="dock-btn" data-action="copy" aria-label="Copy reply"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2.5"/><path d="M13 4.5A1.5 1.5 0 0011.5 3h-7A1.5 1.5 0 003 4.5v7A1.5 1.5 0 004.5 13"/></svg></button>
-              <button type="button" class="btn btn-go dock-send" data-action="send" aria-haspopup="menu" aria-expanded="false">Send to client</button>
+              <button type="button" class="btn btn-go dock-send" data-action="send" aria-haspopup="menu" aria-expanded="false" aria-label="Send to client">Send</button>
             </div>
           </section>
           </div>
@@ -221,7 +221,7 @@
           </div>
 
           <p class="hint"><span class="hint-hover">Click any text to edit it. Hover a point to find it in the message.</span><span class="hint-touch">Tap any text to edit it. Tap a highlighted phrase to jump to its point.</span></p>
-          <div id="groups" role="tabpanel" aria-label="Points"></div>
+          <div id="groups" role="tabpanel" aria-labelledby="tab-all"></div>
 
           <div class="brief-foot">
             <button id="add-point" type="button" class="btn btn-quiet">Add a point the AI missed</button>

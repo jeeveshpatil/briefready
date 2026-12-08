@@ -130,3 +130,13 @@ test("time ago and first difference", () => {
   assert.equal(firstDifference("abcdef", "abXdef"), 2);
   assert.equal(firstDifference("abc", "abc"), 3);
 });
+
+test("revert can hold the original so later point changes don't replace it", () => {
+  const d = new ReplyDraft("first");
+  d.edit("first, edited", { source: "user", now: 1000 });
+  assert.ok(d.revert({ now: 5000, hold: true }));
+  assert.equal(d.value, "first");
+  assert.equal(d.isModified, false);
+  assert.equal(d.handEdited, true, "held: points must not overwrite it");
+  assert.equal(d.revert({ hold: true }), false, "already held on the original");
+});

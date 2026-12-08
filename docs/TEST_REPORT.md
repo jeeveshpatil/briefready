@@ -4,12 +4,12 @@ Last run on 8 Dec 2026, Node 22, Linux, Chromium via Playwright.
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit (all) | `npm test` | 57 passed, 0 failed |
-| Unit: brief logic and tones | `tests/brief.test.js` | 21 passed |
-| Unit: reply editor state | `tests/editor.test.js` | 12 passed |
+| Unit (all) | `npm test` | 60 passed, 0 failed |
+| Unit: brief logic and tones | `tests/brief.test.js` | 23 passed |
+| Unit: reply editor state | `tests/editor.test.js` | 13 passed |
 | Unit: API handler | `tests/worker.test.js` | 22 passed (incl. the overall AI time budget) |
 | Unit: Vercel adapter | `tests/vercel.test.js` | 2 passed |
-| Browser | `npm run test:e2e` (`tests/e2e/flow.test.js`) | 7 passed, 0 failed |
+| Browser | `npm run test:e2e` (`tests/e2e/flow.test.js`) | 8 passed, 0 failed |
 
 Automated tests replace Gemini with a fixture. Live checks against the deployed site and the real Gemini API are recorded at the end.
 

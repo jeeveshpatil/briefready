@@ -11,11 +11,11 @@ Submitted by the team leader only, on **both** Lufolio and the Google Form, befo
 | Live link | Deployed | https://briefready-rouge.vercel.app/ |
 | Public repo | Ready | https://github.com/jeeveshpatil/briefready |
 | Updated PDF on Drive, anyone with link | Ready | "BriefReady Round 2 Update.pdf", shared as Anyone with the link → Viewer |
-| Features list | Ready | In the team's submission pack (kept outside the repo) |
-| Technology details | Ready | In the team's submission pack (kept outside the repo) |
-| Changes from proposal | Ready | In the team's submission pack (kept outside the repo) |
-| What doesn't work yet | Ready | In the team's submission pack (kept outside the repo) |
-| Improvements 1 to 3 | Ready | In the team's submission pack (kept outside the repo) |
+| Features list | Ready | `docs/ROUND3_PLAN.md` (same text as the form) |
+| Technology details | Ready | `docs/ROUND3_PLAN.md` (same text as the form) |
+| Changes from proposal | Ready | `docs/ROUND3_PLAN.md` (same text as the form) |
+| What doesn't work yet | Ready | `docs/ROUND3_PLAN.md` (same text as the form) |
+| Improvements 1 to 3 | Ready | `docs/ROUND3_PLAN.md` (same text as the form) |
 | Live link tested in a private window on phone and laptop | **Pending** | |
 | Repo opens in a private window | Done | |
 | PDF opens in a private window | **Pending** | |

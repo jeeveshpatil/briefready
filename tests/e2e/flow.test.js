@@ -264,7 +264,10 @@ test("reply editor: edit, undo/redo, preview, copy, send and revert use the righ
   await page.click("#confirm-ok");
   assert.equal(await ta.inputValue(), original, "exact original back");
   assert.equal(await status.textContent(), "Original");
-  assert.equal(await page.isVisible("#rebuild-note"), false);
+  assert.ok(await page.isVisible("#rebuild-note"), "points changed since the first draft, so a rewrite is offered");
+  await page.locator(".point.missing .question-input").first().fill("Deadline?");
+  assert.equal(await ta.inputValue(), original, "the restored original is not silently replaced");
+  await page.locator(".point.missing .question-input").first().fill("When do you need the final file?");
   await page.locator('.studio-tools [data-action="undo"]').click();
   assert.equal(await ta.inputValue(), edited, "revert can be undone");
 
@@ -295,6 +298,19 @@ test("reply editor: edit, undo/redo, preview, copy, send and revert use the righ
   await ctx.close();
 });
 
+test("removing a point updates the reply without calling it an edit", async () => {
+  const page = await browser.newPage();
+  await analyse(page);
+  const before = await page.locator(".point").count();
+  const q = await page.locator(".point.missing .question-input").last().inputValue();
+  await page.locator(".point.missing .remove").last().click();
+  await page.waitForFunction((n) => document.querySelectorAll(".point").length === n, before - 1);
+  assert.ok(!(await page.inputValue("#reply-editor")).includes(q), "its question leaves the reply");
+  assert.equal(await page.textContent("#reply-status"), "Updated from points");
+  assert.ok(await page.locator('[data-action="revert"]').first().isDisabled(), "no typing, nothing to revert");
+  await page.close();
+});
+
 test("Hinglish messages get a Hinglish reply, and tone can be changed", async () => {
   const page = await browser.newPage();
   await analyse(page, "Bhai mujhe ek website chahiye cafe ke liye, kya aap bana sakte ho? Jaldi chahiye");
@@ -302,7 +318,7 @@ test("Hinglish messages get a Hinglish reply, and tone can be changed", async ()
   assert.match(await page.inputValue("#reply-editor"), /Message ke liye thanks/);
   await page.selectOption("#reply-tone", "formal");
   assert.match(await page.inputValue("#reply-editor"), /^Hello,/);
-  assert.equal(await page.textContent("#reply-status"), "Edited");
+  assert.equal(await page.textContent("#reply-status"), "Updated from points", "a tone change is not typing");
   await page.close();
 });
 

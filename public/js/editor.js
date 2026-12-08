@@ -60,9 +60,11 @@ export class ReplyDraft {
   }
 
   /** Put back the exact original. Undoable. Returns false if it was already the original. */
-  revert({ now = Date.now() } = {}) {
-    if (this.value === this.#original && !this.handEdited) return false;
-    this.#push({ text: this.#original, hand: false, at: now });
+  // hold: keep the original on screen even when the points change afterwards
+  // (used when the points no longer match the original, so it isn't silently replaced).
+  revert({ now = Date.now(), hold = false } = {}) {
+    if (this.value === this.#original && this.handEdited === hold) return false;
+    this.#push({ text: this.#original, hand: hold, at: now });
     this.#lastSource = null;
     return true;
   }

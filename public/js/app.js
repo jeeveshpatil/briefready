@@ -161,6 +161,7 @@ $("start-over").addEventListener("click", () => {
   backBtn.hidden = false;
   window.scrollTo({ top: 0 });
   els.input.focus();
+  els.input.select(); // typing or pasting replaces the old message straight away
 });
 backBtn.addEventListener("click", () => {
   show("review");
@@ -225,12 +226,14 @@ function renderOriginal() {
     if (r.start < pos) continue; // overlapping quotes: keep the first
     frag.append(document.createTextNode(state.text.slice(pos, r.start)));
     const m = document.createElement("mark");
-    m.className = `m m-${r.it.category}`;
+    // A point the freelancer answered is not the client's confirmation: it gets its own mark.
+    const kind = r.it.answered ? "Answered by you" : CATEGORY_LABEL[r.it.category];
+    m.className = `m m-${r.it.answered ? "answered" : r.it.category}`;
     m.style.setProperty("--i", n++);
     m.tabIndex = 0;
-    m.title = `${CATEGORY_LABEL[r.it.category]}: ${r.it.label}`;
+    m.title = `${kind}: ${r.it.label}`;
     m.textContent = state.text.slice(r.start, r.end);
-    wireLink(m, r.it.id, `${r.it.label} (${CATEGORY_LABEL[r.it.category]})`);
+    wireLink(m, r.it.id, `${r.it.label} (${kind})`);
     frag.append(m);
     pos = r.end;
   }
@@ -330,7 +333,7 @@ function makePoint(it) {
   if (it.quote) {
     quote.hidden = false;
     const m = document.createElement("mark");
-    m.className = `m m-${it.category}`;
+    m.className = `m m-${it.answered ? "answered" : it.category}`;
     m.textContent = `“${it.quote}”`;
     quote.append(m);
   }
@@ -432,6 +435,7 @@ function renderReview({ reveal = false } = {}) {
 const tabs = [...document.querySelectorAll(".tab")];
 function setFilter(f) {
   state.filter = f;
+  els.groups.setAttribute("aria-labelledby", `tab-${f}`);
   tabs.forEach((t) => {
     const on = t.dataset.filter === f;
     t.setAttribute("aria-selected", String(on));

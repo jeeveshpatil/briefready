@@ -40,8 +40,8 @@ More detail: [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md).
 Needs Node 20+.
 
 ```bash
-npm test                 # 57 unit tests: quote checks, injection, validation, errors, reply editor, tones
-npm run test:e2e         # 7 browser tests (needs Playwright + Chromium)
+npm test                 # 60 unit tests: quote checks, injection, validation, errors, reply editor, tones
+npm run test:e2e         # 8 browser tests (needs Playwright + Chromium)
 ```
 
 To run with the real AI:
@@ -63,6 +63,7 @@ Then set `window.BRIEFREADY_API = "http://localhost:8787"` in `public/config.js`
 ## Docs
 
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
+- [Round 2 features and Round 3 plan](docs/ROUND3_PLAN.md)
 - [Security review](docs/SECURITY.md)
 - [Test report](docs/TEST_REPORT.md)
 - [Competition requirements](docs/COMPETITION_REQUIREMENTS.md) and [compliance checklist](docs/COMPLIANCE_CHECKLIST.md)

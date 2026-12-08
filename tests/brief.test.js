@@ -168,3 +168,25 @@ test("a point the freelancer marked as answered reads as confirmed by them, not 
   assert.doesNotMatch(t, /unverified/);
   assert.doesNotMatch(buildClientReply([it]), /audience/i, "no question is asked about it");
 });
+
+test("tiny or partial-word quotes are not evidence", () => {
+  assert.equal(quoteIsInText("10", SLIDES), false, "too short");
+  assert.equal(quoteIsInText("on", SLIDES), false, "too short");
+  assert.equal(quoteIsInText("slide", SLIDES), false, "inside the word 'slides'");
+  assert.equal(quoteIsInText("resentation", SLIDES), false, "inside a word");
+  assert.equal(quoteIsInText("computers", SLIDES), true, "a whole word is fine");
+  const r = locateQuote("topic", "My topics, then the topic.");
+  assert.equal("My topics, then the topic.".slice(r[0], r[1] + 1), "topic.", "skips the partial match and finds the whole word");
+});
+
+test("a confirmed number must be in the client's quoted words", () => {
+  const [budget, slides] = verifyItems([
+    { category: "confirmed", label: "Budget", detail: "₹10,000 agreed", quote: "10 slides", question: "", priority: "blocker" },
+    { category: "confirmed", label: "Slides", detail: "10 slides", quote: "10 slides", question: "", priority: "nice_to_have" },
+  ], SLIDES);
+  assert.equal(budget.category, "unclear");
+  assert.equal(budget.downgraded, true);
+  assert.equal(slides.category, "confirmed");
+  const [deadline] = verifyItems([{ category: "confirmed", label: "Deadline", detail: "Due tomorrow", quote: "on", question: "", priority: "blocker" }], SLIDES);
+  assert.equal(deadline.category, "unclear", "a two-letter quote cannot confirm a deadline");
+});

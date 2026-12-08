@@ -29,6 +29,9 @@ async function run(request) {
   return handler.fetch(inner, envFromProcess(), {});
 }
 
+// Room for the 55 s model budget in worker/src/index.js.
+export const maxDuration = 60;
+
 export const POST = run;
 export const OPTIONS = run;
 export const GET = run;

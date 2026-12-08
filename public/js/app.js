@@ -3,7 +3,9 @@ import {
   CATEGORIES, CATEGORY_LABEL,
 } from "./brief.js";
 import { SAMPLES } from "./samples.js";
-import { ReplyDraft, countWords, countChars, sendLinks, timeAgo, firstDifference } from "./editor.js";
+import { guessTone } from "./brief.js";
+import { createStudio } from "./studio.js";
+import { toast, copy, confirmDialog } from "./ui.js";
 
 const MAX = 6000;
 const API = String(window.BRIEFREADY_API || "").replace(/\/+$/, "");
@@ -18,12 +20,17 @@ const els = {
   groups: $("groups"), tpl: $("card-tpl"), replyText: $("reply-text"), toast: $("toast"),
 };
 
-const state = { text: "", summary: "", items: [], filter: "all", nextId: 1, draft: null, pointsChanged: false, mode: "edit" };
+const state = { text: "", summary: "", items: [], filter: "all", nextId: 1 };
+const studio = createStudio({
+  buildReply: (tone) => buildClientReply(state.items, { tone }),
+  isActive: () => !els.review.hidden,
+});
+let inflight = null; // AbortController of the running request
 
 // ---------- intake ----------
 function updateCounter() {
   const n = els.input.value.length;
-  els.counter.textContent = `${n} / ${MAX}`;
+  els.counter.textContent = n > MAX ? `${n} / ${MAX}: ${n - MAX} too many` : `${n} / ${MAX}`;
   els.counter.classList.toggle("over", n > MAX);
 }
 els.input.addEventListener("input", () => {
@@ -84,11 +91,15 @@ els.form.addEventListener("submit", async (e) => {
   els.analyze.disabled = true;
   show("loading");
   startLoadingText();
+  inflight = new AbortController();
+  // One limit for the whole wait, retry included, so nobody stares at a spinner for minutes.
+  const giveUp = setTimeout(() => inflight?.abort("timeout"), 70_000);
   try {
     const send = () => fetch(`${API}/analyze`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
+      signal: inflight.signal,
     });
     let res = await send();
     if (res.status === 503) {
@@ -109,27 +120,32 @@ els.form.addEventListener("submit", async (e) => {
     state.items = verifyItems(data.items, text).map((it) => ({ ...it, id: state.nextId++ }));
     state.filter = "all";
     if (!state.items.length) throw new Error("No points came back for this message. Try again.");
-    // The reply as first written from the AI's points. This copy never changes.
-    state.draft = new ReplyDraft(buildClientReply(state.items));
-    state.pointsChanged = false;
-    setMode("edit", { animate: false });
+    studio.start(guessTone(text));
     show("review");
     renderReview({ reveal: true });
     window.scrollTo({ top: 0 });
     $("review-title").focus({ preventScroll: true });
   } catch (err) {
     show("intake");
-    showError(err instanceof TypeError
+    const reason = inflight?.signal.aborted ? inflight.signal.reason : null;
+    if (reason === "cancel") showError("");
+    else if (reason === "timeout") showError("The AI is taking too long right now. Your text is still here, so try again in a minute.");
+    else showError(err instanceof TypeError
       ? "Couldn't reach the server. Check your connection and try again."
       : err.message);
+    els.input.focus();
   } finally {
+    clearTimeout(giveUp);
     clearInterval(loadingTimer);
+    inflight = null;
     els.analyze.disabled = false;
   }
 });
 
+$("cancel").addEventListener("click", () => inflight?.abort("cancel"));
+
 $("start-over").addEventListener("click", async () => {
-  if (state.draft?.handEdited) {
+  if (studio.handEdited) {
     const ok = await confirmDialog({
       title: "Check another request?",
       body: "Your edited reply will be replaced by a new one when you check another request. Copy or send it first if you still need it.",
@@ -161,11 +177,13 @@ function goToPoint(id) {
   els.groups.querySelectorAll(".point.flash").forEach((p) => p.classList.remove("flash"));
   void el.offsetWidth;
   el.classList.add("flash");
-  el.querySelector(".question-input:not([hidden])")?.focus({ preventScroll: true });
+  (el.querySelector(".question-input:not([hidden])") || el.querySelector(".label-input"))?.focus({ preventScroll: true });
 }
 
-function wireLink(node, id) {
+function wireLink(node, id, label) {
   node.dataset.for = id;
+  node.setAttribute("role", "button");
+  node.setAttribute("aria-label", `Go to point: ${label}`);
   node.addEventListener("mouseenter", () => setActive(id, true));
   node.addEventListener("mouseleave", () => setActive(id, false));
   node.addEventListener("click", () => goToPoint(id));
@@ -195,7 +213,7 @@ function renderOriginal() {
     m.tabIndex = 0;
     m.title = `${CATEGORY_LABEL[r.it.category]}: ${r.it.label}`;
     m.textContent = state.text.slice(r.start, r.end);
-    wireLink(m, r.it.id);
+    wireLink(m, r.it.id, `${r.it.label} (${CATEGORY_LABEL[r.it.category]})`);
     frag.append(m);
     pos = r.end;
   }
@@ -211,7 +229,7 @@ function renderGaps() {
     b.type = "button";
     b.className = "gap-pin";
     b.textContent = it.label || "Untitled";
-    wireLink(b, it.id);
+    wireLink(b, it.id, `${it.label || "Untitled"} (Missing)`);
     return b;
   }));
 }
@@ -227,6 +245,7 @@ function renderReadiness() {
     return s;
   }));
   els.meter.setAttribute("aria-label", `${c.confirmed} of ${total} points confirmed`);
+  els.counts.setAttribute("aria-label", CATEGORIES.map((k) => `${c[k]} ${CATEGORY_LABEL[k].toLowerCase()}`).join(", "));
   els.counts.replaceChildren(...CATEGORIES.map((k) => {
     const p = document.createElement("span");
     const dot = document.createElement("span");
@@ -307,9 +326,12 @@ function makePoint(it) {
   q.addEventListener("input", () => { it.question = q.value; autosize(q); refreshReply(); });
 
   node.querySelector(".remove").addEventListener("click", () => {
+    if (node.classList.contains("leaving")) return; // a double click must not remove a second point
     node.classList.add("leaving");
     setTimeout(() => {
-      state.items.splice(state.items.indexOf(it), 1);
+      const i = state.items.indexOf(it);
+      if (i === -1) return;
+      state.items.splice(i, 1);
       renderReview();
       toast(`Removed “${it.label}”`);
     }, reduceMotion ? 0 : 220);
@@ -350,16 +372,7 @@ function renderGroups() {
 }
 
 function refreshReply() {
-  const d = state.draft;
-  if (!d) return;
-  const built = buildClientReply(state.items);
-  if (d.handEdited) {
-    // Never overwrite the person's own wording. Offer to rewrite instead.
-    if (built !== d.value) state.pointsChanged = true;
-  } else {
-    d.edit(built, { source: "points" });
-  }
-  renderEditor();
+  studio.refresh();
 }
 
 function renderReview({ reveal = false } = {}) {
@@ -373,16 +386,32 @@ function renderReview({ reveal = false } = {}) {
 }
 
 // tabs
+const tabs = [...document.querySelectorAll(".tab")];
 function setFilter(f) {
   state.filter = f;
-  document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.filter === f)));
+  tabs.forEach((t) => {
+    const on = t.dataset.filter === f;
+    t.setAttribute("aria-selected", String(on));
+    t.tabIndex = on ? 0 : -1;
+  });
   els.review.classList.remove("reveal");
   renderGroups();
 }
-document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => setFilter(t.dataset.filter)));
+tabs.forEach((t, i) => {
+  t.tabIndex = t.getAttribute("aria-selected") === "true" ? 0 : -1;
+  t.addEventListener("click", () => setFilter(t.dataset.filter));
+  t.addEventListener("keydown", (e) => {
+    const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    setFilter(next.dataset.filter);
+    next.focus();
+  });
+});
 
 $("add-point").addEventListener("click", () => {
-  const it = { id: state.nextId++, category: "missing", priority: "scope_risk", label: "New point", detail: "To be confirmed", quote: "", question: "", downgraded: false };
+  const it = { id: state.nextId++, category: "missing", priority: "scope_risk", label: "New point", detail: "To be confirmed", quote: "", question: "Could you tell me what you'd like for this?", downgraded: false };
   state.items.push(it);
   if (state.filter === "confirmed") setFilter("all");
   els.review.classList.remove("reveal");
@@ -392,263 +421,8 @@ $("add-point").addEventListener("click", () => {
   el?.querySelector(".label-input").select();
 });
 
-window.addEventListener("resize", () => {
-  els.groups.querySelectorAll("textarea").forEach(autosize);
-  if (state.mode === "edit" && state.draft) sizeEditor();
-});
-
-// ---------- copy ----------
-async function copy(text, okMsg) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    ta.setAttribute("readonly", "");
-    ta.style.position = "fixed"; ta.style.opacity = "0";
-    document.body.append(ta);
-    ta.select();
-    const ok = document.execCommand("copy");
-    ta.remove();
-    if (!ok) return toast("Copy didn't work. Select the text and copy it by hand.");
-  }
-  toast(okMsg);
-}
+window.addEventListener("resize", () => els.groups.querySelectorAll("textarea").forEach(autosize));
 
 $("copy-brief").addEventListener("click", () =>
   copy(buildBriefText(state.items, { title: state.summary ? `Project brief: ${state.summary}` : "Project brief" }), "Brief copied"));
-// ---------- reply editor ----------
-const ed = {
-  studio: $("studio"), editor: $("reply-editor"), preview: $("reply-preview"), status: $("reply-status"),
-  meta: $("reply-meta"), words: $("word-count"), chars: $("char-count"), state: $("edit-state"),
-  rebuild: $("rebuild-note"), menu: $("send-menu"), wa: $("send-whatsapp"), mail: $("send-email"), share: $("send-share"),
-};
-const actions = (name) => document.querySelectorAll(`[data-action="${name}"]`);
-const on = (name, fn) => actions(name).forEach((b) => b.addEventListener("click", fn));
 
-function sizeEditor() {
-  ed.editor.style.height = "auto";
-  ed.editor.style.height = `${ed.editor.scrollHeight + 2}px`;
-}
-
-function renderEditor({ caret } = {}) {
-  const d = state.draft;
-  if (!d) return;
-  const text = d.value;
-  if (ed.editor.value !== text) {
-    const at = caret ?? firstDifference(ed.editor.value, text);
-    ed.editor.value = text;
-    if (document.activeElement === ed.editor) ed.editor.setSelectionRange(at, at);
-  }
-  els.replyText.textContent = text || "Nothing to send yet.";
-  els.replyText.classList.toggle("empty", !text.trim());
-  sizeEditor();
-
-  const modified = d.isModified;
-  ed.status.dataset.state = modified ? "edited" : "original";
-  ed.status.textContent = modified ? "Edited" : "Original";
-  ed.studio.classList.toggle("is-modified", modified);
-  updateMeta();
-
-  const w = countWords(text), c = countChars(text);
-  ed.words.textContent = `${w} word${w === 1 ? "" : "s"}`;
-  ed.chars.textContent = `${c} character${c === 1 ? "" : "s"}`;
-
-  ed.state.classList.toggle("warn", d.isEmpty);
-  ed.state.textContent = d.isEmpty
-    ? "The reply is empty. Write something, or revert to the original."
-    : state.mode === "preview" ? "Previewing. This is what will be sent."
-    : d.handEdited ? "Your edits are kept. Send or copy uses this version." : "Follows your points until you type in it.";
-
-  actions("undo").forEach((b) => (b.disabled = !d.canUndo));
-  actions("redo").forEach((b) => (b.disabled = !d.canRedo));
-  actions("revert").forEach((b) => (b.disabled = !modified && !d.handEdited));
-  ["copy", "send"].forEach((a) => actions(a).forEach((b) => (b.disabled = d.isEmpty)));
-  ed.rebuild.hidden = !(d.handEdited && state.pointsChanged);
-
-  const links = sendLinks(text);
-  ed.wa.href = links.whatsapp;
-  ed.mail.href = links.email;
-}
-
-function updateMeta() {
-  const d = state.draft;
-  if (!d) return;
-  ed.meta.textContent = d.isModified
-    ? `Edited ${timeAgo(d.changedAt)}. The original is kept, so you can go back to it at any time.`
-    : "Written from your points. Click the text to change anything.";
-}
-setInterval(updateMeta, 30_000);
-
-ed.editor.addEventListener("input", () => {
-  if (!state.draft) return;
-  state.draft.edit(ed.editor.value, { source: "user" });
-  renderEditor();
-});
-
-function undo() { if (state.draft?.undo()) afterHistoryMove(); }
-function redo() { if (state.draft?.redo()) afterHistoryMove(); }
-function afterHistoryMove() {
-  if (!state.draft.handEdited) state.pointsChanged = false;
-  renderEditor();
-}
-on("undo", undo);
-on("redo", redo);
-
-on("rebuild", () => {
-  state.draft.rebuild(buildClientReply(state.items));
-  state.pointsChanged = false;
-  renderEditor();
-  toast("Reply rewritten from your points. Undo brings your version back.");
-});
-
-on("revert", async () => {
-  const d = state.draft;
-  if (!d) return;
-  if (d.isModified) {
-    const ok = await confirmDialog({
-      title: "Revert to the original reply?",
-      body: "Your edits will be replaced by the reply exactly as the AI first wrote it. You can still get them back with Undo.",
-      ok: "Revert to original",
-    });
-    if (!ok) return;
-  }
-  d.revert();
-  state.pointsChanged = false;
-  renderEditor({ caret: 0 });
-  toast("Back to the original reply");
-});
-
-function setMode(mode, { animate = true } = {}) {
-  state.mode = mode;
-  const preview = mode === "preview";
-  ed.studio.dataset.mode = mode;
-  ed.editor.hidden = preview;
-  ed.preview.hidden = !preview;
-  actions("mode-edit").forEach((b) => b.setAttribute("aria-pressed", String(!preview)));
-  actions("mode-preview").forEach((b) => b.setAttribute("aria-pressed", String(preview)));
-  actions("mode-toggle").forEach((b) => {
-    b.setAttribute("aria-pressed", String(preview));
-    b.setAttribute("aria-label", preview ? "Back to editing" : "Preview");
-  });
-  const shown = preview ? ed.preview : ed.editor;
-  if (animate && !reduceMotion) {
-    shown.classList.remove("swap-in");
-    void shown.offsetWidth;
-    shown.classList.add("swap-in");
-  }
-  if (!preview) sizeEditor();
-  if (state.draft) renderEditor();
-}
-on("mode-edit", () => { setMode("edit"); ed.editor.focus(); });
-on("mode-preview", () => setMode("preview"));
-on("mode-toggle", () => setMode(state.mode === "preview" ? "edit" : "preview"));
-
-// Keyboard: our own undo history (it also covers revert and rewrite), and Ctrl+E for preview.
-ed.studio.addEventListener("keydown", (e) => {
-  const mod = e.ctrlKey || e.metaKey;
-  if (!mod || e.altKey) return;
-  const k = e.key.toLowerCase();
-  if (k === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
-  else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); redo(); }
-  else if (k === "e") {
-    e.preventDefault();
-    setMode(state.mode === "preview" ? "edit" : "preview");
-    if (state.mode === "edit") ed.editor.focus();
-    else ed.studio.querySelector('[data-action="mode-preview"]').focus();
-  }
-});
-
-on("copy", () => {
-  const d = state.draft;
-  if (!d || d.isEmpty) return;
-  copy(d.value, "Reply copied. Paste it into your chat.");
-});
-
-// Send menu. Every link is rebuilt from the latest text on each change (renderEditor),
-// and again at the moment it is opened.
-let menuOpener = null;
-function openMenu(btn) {
-  renderEditor();
-  menuOpener = btn;
-  ed.menu.hidden = false;
-  ed.menu.classList.toggle("from-dock", btn.classList.contains("dock-send"));
-  // Desktop: sit just above the button that opened it. (Phones use a fixed sheet in CSS.)
-  const gap = ed.studio.getBoundingClientRect().bottom - btn.getBoundingClientRect().top + 8;
-  ed.menu.style.setProperty("--menu-bottom", `${Math.round(gap)}px`);
-  actions("send").forEach((b) => b.setAttribute("aria-expanded", String(b === btn)));
-  ed.menu.querySelector('[role="menuitem"]:not([hidden])').focus();
-}
-function closeMenu({ refocus = false } = {}) {
-  if (ed.menu.hidden) return;
-  ed.menu.hidden = true;
-  actions("send").forEach((b) => b.setAttribute("aria-expanded", "false"));
-  if (refocus) menuOpener?.focus();
-}
-on("send", (e) => {
-  e.stopPropagation();
-  if (!state.draft || state.draft.isEmpty) return;
-  if (ed.menu.hidden) openMenu(e.currentTarget); else closeMenu();
-});
-document.addEventListener("click", (e) => { if (!ed.menu.contains(e.target)) closeMenu(); });
-ed.menu.addEventListener("keydown", (e) => {
-  const items = [...ed.menu.querySelectorAll('[role="menuitem"]:not([hidden])')];
-  const i = items.indexOf(document.activeElement);
-  if (e.key === "Escape") { e.preventDefault(); closeMenu({ refocus: true }); }
-  else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
-  else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
-});
-[ed.wa, ed.mail].forEach((a) => a.addEventListener("click", () => {
-  const links = sendLinks(state.draft.value); // latest text, whatever happened since the menu opened
-  a.href = a === ed.wa ? links.whatsapp : links.email;
-  closeMenu();
-  toast(`Opening ${a.dataset.send} with your reply`);
-}));
-if (navigator.share) {
-  ed.share.hidden = false;
-  ed.share.addEventListener("click", async () => {
-    closeMenu();
-    try { await navigator.share({ text: state.draft.value }); } catch { /* the person closed the share sheet */ }
-  });
-}
-
-// Don't lose a hand-edited reply by closing or reloading the tab by mistake.
-window.addEventListener("beforeunload", (e) => {
-  if (state.draft?.handEdited && !els.review.hidden) { e.preventDefault(); e.returnValue = ""; }
-});
-
-// ---------- confirm dialog ----------
-const dlg = $("confirm");
-function confirmDialog({ title, body, ok }) {
-  $("confirm-title").textContent = title;
-  $("confirm-body").textContent = body;
-  $("confirm-ok").textContent = ok;
-  const back = document.activeElement;
-  return new Promise((resolve) => {
-    const done = (v) => {
-      $("confirm-ok").removeEventListener("click", yes);
-      $("confirm-cancel").removeEventListener("click", no);
-      dlg.removeEventListener("cancel", no);
-      if (dlg.open) dlg.close();
-      back?.focus?.();
-      resolve(v);
-    };
-    const yes = () => done(true);
-    const no = (e) => { e?.preventDefault?.(); done(false); };
-    $("confirm-ok").addEventListener("click", yes);
-    $("confirm-cancel").addEventListener("click", no);
-    dlg.addEventListener("cancel", no);
-    dlg.showModal();
-  });
-}
-
-let toastTimer;
-function toast(msg) {
-  els.toast.textContent = msg;
-  els.toast.hidden = false;
-  els.toast.style.animation = "none";
-  void els.toast.offsetWidth;
-  els.toast.style.animation = "";
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (els.toast.hidden = true), 2400);
-}

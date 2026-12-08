@@ -214,6 +214,7 @@ h1 { font-size: var(--step-1); line-height: .98; font-weight: 850; max-width: 11
 
 /* ---------- loading ---------- */
 .loading { max-width: 560px; padding: 90px 0; text-align: center; color: var(--ink-2); }
+#cancel { margin-top: 6px; }
 .reading { display: grid; gap: 10px; padding: 22px; text-align: left; }
 .reading .line { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--surface-3) 0%, var(--u-mark) 45%, var(--surface-3) 90%) 0 0 / 300% 100%; animation: sweep 1.6s var(--ease) infinite; }
 .reading .line:nth-child(2) { animation-delay: .15s; }
@@ -242,7 +243,10 @@ h2:focus { outline: none; }
 .review-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
 @media (min-width: 940px) {
   .review-grid { grid-template-columns: minmax(320px, .95fr) 1.15fr; }
-  .convo { position: sticky; top: 80px; }
+  /* Sticky, but never taller than the screen, so Send to client is always reachable. */
+  .convo { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 2px 6px 12px 2px; margin: -2px -6px 0 -2px; }
+  .original { max-height: 30vh; }
+  .reply-editor { max-height: 44vh; }
 }
 
 .original { font-size: 1.08rem; line-height: 1.75; white-space: pre-wrap; word-break: break-word; max-height: 48vh; overflow: auto; }
@@ -312,8 +316,8 @@ h2:focus { outline: none; }
 .brief-foot { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .empty-filter { color: var(--ink-3); padding: 24px 4px; }
 
-.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--solid); color: var(--on-solid); padding: 11px 18px; border-radius: 999px; font-weight: 650; z-index: 30; box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .6); animation: pop .25s var(--ease); }
-@keyframes pop { from { transform: translate(-50%, 8px); opacity: 0; } }
+.toast { position: fixed; left: 50%; top: 74px; bottom: auto; transform: translateX(-50%); background: var(--solid); color: var(--on-solid); padding: 11px 18px; border-radius: 999px; font-weight: 650; z-index: 30; box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .6); animation: pop .25s var(--ease); }
+@keyframes pop { from { transform: translate(-50%, -8px); opacity: 0; } }
 
 .foot { color: var(--ink-3); font-size: .85rem; padding: 26px 0 40px; border-top: 1px solid var(--rule); margin-top: 30px; }
 .foot a { color: var(--ink-2); }
@@ -334,6 +338,9 @@ h2:focus { outline: none; }
 .status[data-state="edited"]::before { background: var(--u-dot); animation: blip .5s var(--ease); }
 @keyframes blip { from { transform: scale(2.2); opacity: .3; } }
 .studio-meta { margin: 0; font-size: .84rem; color: var(--ink-3); }
+.tone { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 700; color: var(--ink-3); }
+.tone select { appearance: none; -webkit-appearance: none; border: 1px solid var(--rule); border-radius: 999px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 8l4 4 4-4' fill='none' stroke='%238b95ba' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 8px center / 14px; padding: 3px 26px 3px 10px; min-height: 28px; font-size: .8rem; font-weight: 700; color: var(--ink); cursor: pointer; }
+.tone select option { background: var(--surface); color: var(--ink); }
 
 .studio-tools { display: flex; align-items: center; gap: 2px; padding: 7px 10px; border-block: 1px solid var(--rule); background: var(--surface-2); flex-wrap: wrap; }
 .seg { display: inline-flex; background: var(--surface-3); padding: 3px; border-radius: 10px; gap: 2px; }
@@ -409,7 +416,7 @@ h2:focus { outline: none; }
   .convo-out { order: 3; }
   .original { max-height: none; }
   body.reviewing .foot { padding-bottom: 100px; }
-  body.reviewing .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .toast { max-width: calc(100% - 32px); text-align: center; }
 
   .studio .desk-only { display: none; }
   .studio-stage { margin: 8px; }

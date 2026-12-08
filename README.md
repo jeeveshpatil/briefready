@@ -7,8 +7,8 @@ BriefReady is a one-page tool for solo freelancers (designers, deck makers, web 
 - **Confirmed**: the client said it. The client's exact words are shown and highlighted in the original message. A point is only shown as Confirmed if that quote is found in the message, checked in the browser, so a wrong answer from the AI fails safely as one extra question.
 - **Unclear**: mentioned, but vague ("clean", "soon", "like Apple style").
 - **Missing**: never mentioned. Shown as "To be confirmed", never guessed.
-- Each open point has a question tagged **Blocker**, **Scope-risk** or **Nice-to-have**.
-- Every field is editable. **Copy brief** copies the brief as plain text; **Copy reply to client** copies the questions, most important first, as a polite message.
+- Each open point has a question tagged **Blocker**, **Scope risk** or **Nice to have**.
+- Every field is editable. **Copy brief** copies the brief as plain text; the reply to the client lists the questions, most important first, as a polite message in a Friendly, Formal or Hinglish tone (Hinglish is picked automatically when the client writes that way).
 - **The reply to the client is a full editor.** Type anywhere in it. The reply as first written is kept unchanged, so **Revert to original** always brings it back (after asking, and Revert itself can be undone). Undo and redo cover every change (Ctrl Z, Ctrl Shift Z), **Preview** (Ctrl E) shows exactly the chat bubble that will be sent, and word and character counts update as you type. **Copy** and **Send to client** (WhatsApp, email, or another app on phones) always use the text on screen. Until you type in the reply it follows your edits to the points; after that it never overwrites your wording and offers "Rewrite reply from points" instead.
 
 Team **ScopeLock**, built for CodeAstra India 2026 (Round 2: The Build).
@@ -40,8 +40,8 @@ More detail: [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md).
 Needs Node 20+.
 
 ```bash
-npm test                 # 42 unit tests: quote checks, injection, validation, errors
-npm run test:e2e         # 4 browser tests (needs Playwright + Chromium)
+npm test                 # 56 unit tests: quote checks, injection, validation, errors, reply editor, tones
+npm run test:e2e         # 7 browser tests (needs Playwright + Chromium)
 ```
 
 To run with the real AI:

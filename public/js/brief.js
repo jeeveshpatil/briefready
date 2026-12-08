@@ -11,8 +11,8 @@ export const CATEGORY_LABEL = {
 
 export const PRIORITY_LABEL = {
   blocker: "Blocker",
-  scope_risk: "Scope-risk",
-  nice_to_have: "Nice-to-have",
+  scope_risk: "Scope risk",
+  nice_to_have: "Nice to have",
 };
 
 const PRIORITY_RANK = { blocker: 0, scope_risk: 1, nice_to_have: 2 };
@@ -147,19 +147,49 @@ export function buildBriefText(items, { title = "Project brief" } = {}) {
   return lines.join("\n").trim() + "\n";
 }
 
-export function buildClientReply(items, { greeting = "Hi," } = {}) {
+// Reply wording. "friendly" is the default; "formal" for agencies and companies;
+// "hinglish" for clients who write in Hindi-English mix, as many do on WhatsApp.
+export const TONES = {
+  friendly: {
+    label: "Friendly",
+    greeting: "Hi,",
+    intro: "Thanks for reaching out. Before I start, could you help me with a few quick questions so I get it right the first time?",
+    outro: "Once I have these, I'll confirm the scope and timeline.",
+    signoff: "Thanks!",
+    none: "Thanks for the details. I have everything I need to get started and will share a first draft soon.",
+  },
+  formal: {
+    label: "Formal",
+    greeting: "Hello,",
+    intro: "Thank you for getting in touch. To make sure my quote is accurate, could you please confirm the following?",
+    outro: "Once I have your answers, I will send the scope, timeline and quote.",
+    signoff: "Best regards,",
+    none: "Thank you for the details. I have everything I need and will send the scope, timeline and quote shortly.",
+  },
+  hinglish: {
+    label: "Hinglish",
+    greeting: "Hi!",
+    intro: "Message ke liye thanks. Kaam shuru karne se pehle kuch quick questions hain, taaki pehli baar mein hi sahi bane:",
+    outro: "Ye mil jaaye, phir scope aur timeline confirm karte hain.",
+    signoff: "Thanks!",
+    none: "Details ke liye thanks. Sab clear hai, jaldi hi pehla draft share karte hain.",
+  },
+};
+
+// A light guess, used only to pick the starting tone. The person can change it.
+const HINGLISH_WORDS = /\b(hai|hain|chahiye|kya|karna|karo|kar|mujhe|humein|hume|aap|apna|nahi|bhi|jaldi|accha|achha|bhai|yaar|wala|wali|kuch|sab|kab|kitna|dena|banana|bana)\b/gi;
+export function guessTone(text) {
+  const hits = String(text ?? "").match(HINGLISH_WORDS);
+  return hits && hits.length >= 3 ? "hinglish" : "friendly";
+}
+
+export function buildClientReply(items, { tone = "friendly" } = {}) {
+  const t = TONES[tone] || TONES.friendly;
   const qs = sortQuestions(items);
-  if (!qs.length) {
-    return `${greeting}\n\nThanks for the details. I have everything I need to get started and will share a first draft soon.\n`;
-  }
-  const lines = [
-    greeting,
-    "",
-    "Thanks for reaching out. Before I start, could you help me with a few quick questions so I get it right the first time?",
-    "",
-  ];
+  if (!qs.length) return `${t.greeting}\n\n${t.none}\n`;
+  const lines = [t.greeting, "", t.intro, ""];
   qs.forEach((it, i) => lines.push(`${i + 1}. ${it.question}`));
-  lines.push("", "Once I have these, I'll confirm the scope and timeline.", "", "Thanks!");
+  lines.push("", t.outro, "", t.signoff);
   return lines.join("\n") + "\n";
 }
 

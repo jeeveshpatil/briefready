@@ -2,21 +2,21 @@
 
 ## Request flow
 
-1. The user pastes a message (max 6,000 characters) and clicks **Review this request**.
+1. The user pastes a message (max 6,000 characters) and clicks **Check this request** (or presses Ctrl Enter). Over 6,000 characters, the counter turns red and the page explains how much to cut; nothing is cut silently. A **Cancel** button stops a slow request, and the page gives up after 70 s.
 2. `public/js/app.js` sends `POST {API}/analyze` with `{ "text": "..." }`. `{API}` comes from `public/config.js` (`/api` on Vercel).
 3. The handler in `worker/src/index.js`:
    - answers CORS preflight; allows origins listed in `ALLOWED_ORIGINS`;
    - refuses if the key is missing (500 `not_configured`), the IP made more than 10 requests in the last minute (429), the body is not JSON or `text` is not a string (400), shorter than 10 or longer than 6,000 characters (400 / 413);
-   - calls Gemini `v1beta/models/{GEMINI_MODEL}:generateContent` with the key in the `x-goog-api-key` header, a 30 s timeout, temperature 0.2, `responseMimeType: application/json` and a JSON schema (`worker/src/prompt.js`);
+   - calls Gemini `v1beta/models/{GEMINI_MODEL}:generateContent` with the key in the `x-goog-api-key` header, a 20 s timeout per model and 28 s for all models together, temperature 0.2, `responseMimeType: application/json` and a JSON schema (`worker/src/prompt.js`);
    - keeps only the expected fields with bounded lengths and returns `{ summary, items[] }`;
    - maps failures to plain-language errors (busy 503, timeout 504, unreadable output 502, refused 422). It logs only the failure kind and message length, never the text.
 4. Back in the browser, `verifyItems()` in `public/js/brief.js` applies the trust rules:
-   - **Confirmed** stays Confirmed only if its quote is found in the original message (after normalising curly quotes, dashes, non-breaking spaces and repeated whitespace; case and wording must match). Otherwise it becomes **Unclear**, is marked "quote wasn't found", gets a confirmation question, and is raised to at least Scope-risk.
+   - **Confirmed** stays Confirmed only if its quote is found in the original message (after normalising curly quotes, dashes, non-breaking spaces and repeated whitespace; case and wording must match). Otherwise it becomes **Unclear**, is marked "quote wasn't found", gets a confirmation question, and is raised to at least Scope risk.
    - **Unclear** keeps its quote only if the quote is real.
    - **Missing** never carries a quote, and shows "To be confirmed".
-   - Unknown categories become Unclear; unknown priorities become Scope-risk. At most 40 points.
+   - Unknown categories become Unclear; unknown priorities become Scope risk. At most 40 points.
 5. The page renders cards and highlights verified quotes in the original message. All model text is inserted with `textContent` / text nodes, never as HTML.
-6. **Copy brief** and **Copy reply to client** build plain text from the edited cards. Questions are ordered Blocker → Scope-risk → Nice-to-have.
+6. **Copy brief** builds plain text from the edited cards. The reply studio (`public/js/studio.js`, state in `public/js/editor.js`) writes the reply from the cards in the chosen tone, keeps the first version unchanged for **Revert to original**, and gives undo/redo, preview, copy and **Send to client** (WhatsApp, email, share sheet). Questions are ordered Blocker → Scope risk → Nice to have.
 
 ## Output schema (from Gemini)
 
@@ -68,4 +68,4 @@
 | `GEMINI_API_KEY` | Vercel env var or Worker secret | required |
 | `GEMINI_MODEL` | Vercel env var or `wrangler.toml` | `gemini-3.8-flash` |
 | `GEMINI_FALLBACK_MODELS` | Vercel env var | `gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite` (tried in order when a model is overloaded) |
-| `ALLOWED_ORIGINS` | Vercel env var or `wrangler.toml` | `*` |
+| `ALLOWED_ORIGINS` | Vercel env var or `wrangler.toml` | empty (same-origin only). Never `*`. |

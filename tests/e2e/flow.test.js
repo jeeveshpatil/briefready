@@ -80,7 +80,7 @@ test("desktop: full flow with verified quotes, downgrade, edit and copy", async 
   await page.click("#copy-brief");
   const brief = await page.evaluate(() => navigator.clipboard.readText());
   assert.match(brief, /CONFIRMED\n- Slide count: 10 slides/);
-  assert.match(brief, /Audience: School students \[Scope-risk\]|Audience/);
+  assert.match(brief, /Audience: School students \[Scope risk\]|Audience/);
 
   // Tabs filter the list.
   await page.click('.tab[data-filter="confirmed"]');
@@ -97,12 +97,24 @@ test("desktop: full flow with verified quotes, downgrade, edit and copy", async 
 
   // Ctrl+Enter submits from the text box (checked later in the mobile test).
 
-  // Remove and add points.
+  // Tabs work with arrow keys.
+  await page.focus('.tab[data-filter="all"]');
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.getAttribute('.tab[data-filter="open"]', "aria-selected"), "true");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.filter), "open");
+  await page.keyboard.press("Home");
+  assert.equal(await page.getAttribute('.tab[data-filter="all"]', "aria-selected"), "true");
+
+  // Remove and add points. A double click removes only that point.
   const before = await page.locator(".point").count();
-  await page.locator(".point .remove").first().click();
+  const labels = await page.locator(".point .label-input").evaluateAll((els) => els.map((e) => e.value));
+  await page.locator(".point .remove").first().dblclick();
   await page.waitForFunction((n) => document.querySelectorAll(".point").length === n, before - 1);
+  await page.waitForTimeout(400);
+  assert.deepEqual(await page.locator(".point .label-input").evaluateAll((els) => els.map((e) => e.value)), labels.slice(1));
   await page.click("#add-point");
   assert.equal(await page.locator(".point").count(), before);
+  assert.match(await page.inputValue("#reply-editor"), /what you'd like for this/, "a new point's question is in the reply");
 
   await page.click("#start-over");
   assert.equal(await page.inputValue("#input"), TEXT, "the pasted text is kept");
@@ -259,6 +271,32 @@ test("reply editor: edit, undo/redo, preview, copy, send and revert use the righ
   await ctx.close();
 });
 
+test("Hinglish messages get a Hinglish reply, and tone can be changed", async () => {
+  const page = await browser.newPage();
+  await analyse(page, "Bhai mujhe ek website chahiye cafe ke liye, kya aap bana sakte ho? Jaldi chahiye");
+  assert.equal(await page.inputValue("#reply-tone"), "hinglish");
+  assert.match(await page.inputValue("#reply-editor"), /Message ke liye thanks/);
+  await page.selectOption("#reply-tone", "formal");
+  assert.match(await page.inputValue("#reply-editor"), /^Hello,/);
+  assert.equal(await page.textContent("#reply-status"), "Edited");
+  await page.close();
+});
+
+test("a slow request can be cancelled and the text is kept", async () => {
+  const ctx = await browser.newContext();
+  await ctx.route("**/api/analyze", () => { /* never answers */ });
+  const page = await ctx.newPage();
+  await page.goto(base);
+  await page.fill("#input", TEXT);
+  await page.click("#analyze");
+  await page.waitForSelector("#loading:not([hidden])");
+  await page.click("#cancel");
+  await page.waitForSelector("#intake:not([hidden])");
+  assert.equal(await page.inputValue("#input"), TEXT);
+  assert.equal(await page.isVisible("#form-error"), false);
+  await ctx.close();
+});
+
 test("server errors are shown in plain words and the text is kept", async () => {
   const page = await browser.newPage();
   await page.goto(base);
@@ -266,7 +304,10 @@ test("server errors are shown in plain words and the text is kept", async () => 
   await page.click("#analyze");
   assert.match(await page.textContent("#form-error"), /full message/);
   await page.fill("#input", "x".repeat(6001));
-  assert.equal((await page.inputValue("#input")).length, 6000, "textarea caps at 6000");
+  assert.equal((await page.inputValue("#input")).length, 6001, "nothing is cut silently");
+  assert.match(await page.textContent("#counter"), /1 too many/);
+  await page.click("#analyze");
+  assert.match(await page.textContent("#form-error"), /6001 characters/);
   const saved = fixture.current;
   fixture.current = { summary: "", items: [] };
   await page.fill("#input", TEXT);

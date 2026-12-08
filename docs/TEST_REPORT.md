@@ -1,14 +1,15 @@
 # Test report
 
-Run on 7 Dec 2026, Node 22, Linux, Chromium via Playwright.
+Last run on 8 Dec 2026, Node 22, Linux, Chromium via Playwright.
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit (all) | `npm test` | 42 passed, 0 failed (after the security and redesign changes) |
-| Unit: brief logic | `npm test` (`tests/brief.test.js`) | 19 passed, 0 failed |
-| Unit: API handler | `npm test` (`tests/worker.test.js`) | 16 passed, 0 failed |
-| Unit: Vercel adapter | `npm test` (`tests/vercel.test.js`) | 2 passed, 0 failed |
-| Browser: full flow | `npm run test:e2e` (`tests/e2e/flow.test.js`) | 4 passed, 0 failed |
+| Unit (all) | `npm test` | 56 passed, 0 failed |
+| Unit: brief logic and tones | `tests/brief.test.js` | 20 passed |
+| Unit: reply editor state | `tests/editor.test.js` | 12 passed |
+| Unit: API handler | `tests/worker.test.js` | 22 passed (incl. the overall AI time budget) |
+| Unit: Vercel adapter | `tests/vercel.test.js` | 2 passed |
+| Browser | `npm run test:e2e` (`tests/e2e/flow.test.js`) | 7 passed, 0 failed |
 
 Automated tests replace Gemini with a fixture. Live checks against the deployed site and the real Gemini API are recorded at the end.
 
@@ -19,8 +20,8 @@ Automated tests replace Gemini with a fixture. Live checks against the deployed 
 - Case must match; curly quotes, dashes, non-breaking spaces and extra whitespace are normalised.
 - Empty and one-character quotes never count.
 - Highlights map back to the original text across line breaks, in Devanagari and next to emoji.
-- A Confirmed point with a missing or fake quote becomes Unclear, is flagged, gets a confirmation question and at least Scope-risk.
-- Missing points never carry quotes; unknown categories and priorities fall back to Unclear / Scope-risk; garbage input doesn't crash; output capped at 40 points.
+- A Confirmed point with a missing or fake quote becomes Unclear, is flagged, gets a confirmation question and at least Scope risk.
+- Missing points never carry quotes; unknown categories and priorities fall back to Unclear / Scope risk; garbage input doesn't crash; output capped at 40 points.
 
 **Prompt injection**
 - The client's message never appears in the system instruction.
@@ -50,7 +51,7 @@ Automated tests replace Gemini with a fixture. Live checks against the deployed 
 
 - `tests/editor.test.js` (12 unit tests): the original cannot be changed; typing is grouped into undo steps; undo/redo and a new edit dropping the redo branch; revert gives the exact original and can be undone; point changes are not hand edits; rewrite from points is undoable; empty replies; long text with emoji, ₹ and Devanagari; word and character counts; WhatsApp and email links carry the exact text.
 - `tests/e2e/flow.test.js` "reply editor" (browser): edit live, undo/redo by button and keyboard, hand edits survive point changes, Preview equals what is sent, Copy copies the edited text, WhatsApp opens with the edited text, Revert asks first then restores the original exactly, empty reply disables Copy and Send, leaving with edits asks first. The phone test drives the bottom tool bar.
-- Result: 54 unit tests and 5 browser tests pass.
+- Result at that point: 54 unit tests and 5 browser tests passed.
 
 ## Live check (7 Dec 2026, ~19:45 IST, https://briefready-rouge.vercel.app)
 

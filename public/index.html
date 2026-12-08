@@ -45,7 +45,7 @@
         </div>
         <label for="input" class="sr-only">The client's message</label>
         <div class="bubble bubble-in composer-bubble">
-          <textarea id="input" name="text" rows="6" maxlength="6000" spellcheck="false"
+          <textarea id="input" name="text" rows="6" spellcheck="false" aria-describedby="counter"
             placeholder="Paste their message here, e.g. “Make a presentation in 10 slides on the topic computers”"></textarea>
         </div>
 
@@ -94,6 +94,7 @@
         <span class="line"></span><span class="line"></span><span class="line short"></span>
       </div>
       <p id="loading-text">Reading the request…</p>
+      <button id="cancel" type="button" class="btn btn-quiet">Cancel</button>
     </section>
 
     <!-- Review -->
@@ -128,6 +129,7 @@
                 <h3 id="studio-title" class="studio-title">Your reply</h3>
                 <span class="badge-ai"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l1.6 4.4L14 7.5l-4.4 1.6L8 13.5l-1.6-4.4L2 7.5l4.4-1.6z"/></svg>AI draft</span>
                 <span id="reply-status" class="status" data-state="original">Original</span>
+                <label class="tone"><span>Tone</span><select id="reply-tone" aria-label="Tone of the reply"></select></label>
               </div>
               <p id="reply-meta" class="studio-meta">Written from your points. Click the text to change anything.</p>
             </header>
@@ -209,15 +211,15 @@
         <div class="brief" aria-label="Brief points">
           <div class="toolbar">
             <div class="tabs" role="tablist" aria-label="Show points">
-              <button role="tab" class="tab" data-filter="all" aria-selected="true">All <span class="n" data-count="all"></span></button>
-              <button role="tab" class="tab" data-filter="open" aria-selected="false">To ask <span class="n" data-count="open"></span></button>
-              <button role="tab" class="tab" data-filter="confirmed" aria-selected="false">Confirmed <span class="n" data-count="confirmed"></span></button>
+              <button role="tab" id="tab-all" aria-controls="groups" class="tab" data-filter="all" aria-selected="true">All <span class="n" data-count="all"></span></button>
+              <button role="tab" id="tab-open" aria-controls="groups" class="tab" data-filter="open" aria-selected="false">To ask <span class="n" data-count="open"></span></button>
+              <button role="tab" id="tab-confirmed" aria-controls="groups" class="tab" data-filter="confirmed" aria-selected="false">Confirmed <span class="n" data-count="confirmed"></span></button>
             </div>
             <button id="copy-brief" type="button" class="btn btn-quiet">Copy brief</button>
           </div>
 
           <p class="hint">Click any text to edit it. Hover a point to find it in the message.</p>
-          <div id="groups"></div>
+          <div id="groups" role="tabpanel" aria-label="Points"></div>
 
           <div class="brief-foot">
             <button id="add-point" type="button" class="btn btn-quiet">Add a point the AI missed</button>

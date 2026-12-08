@@ -6,8 +6,9 @@ compatibility_date = "2026-12-01"
 # Model id from https://ai.google.dev/gemini-api/docs/models . Change here if Google renames it.
 GEMINI_MODEL = "gemini-3.8-flash"
 # Comma-separated list of sites allowed to call this API. Put your Vercel URL here,
-# e.g. "https://briefready.vercel.app". "*" allows any site.
-ALLOWED_ORIGINS = "*"
+# e.g. "https://briefready-rouge.vercel.app". Empty means same-origin only.
+# Never use "*": it lets any website spend your Gemini quota.
+ALLOWED_ORIGINS = ""
 
 # The key is a secret, never in this file:
 #   npx wrangler secret put GEMINI_API_KEY

@@ -117,7 +117,7 @@ test("model text containing HTML stays plain text in copied output", () => {
   assert.ok(reply.includes("<script>alert(1)</script>?"), "kept verbatim as text, the page renders with textContent");
 });
 
-test("questions are ordered Blocker, Scope-risk, Nice-to-have", () => {
+test("questions are ordered Blocker, Scope risk, Nice to have", () => {
   const items = verifyItems([
     { category: "missing", label: "A", detail: "", quote: "", question: "nice?", priority: "nice_to_have" },
     { category: "missing", label: "B", detail: "", quote: "", question: "block?", priority: "blocker" },
@@ -143,4 +143,16 @@ test("brief text groups points and marks missing ones To be confirmed", () => {
   const t = buildBriefText(items);
   assert.match(t, /CONFIRMED\n- Slide count: 10 slides \[client said: "10 slides"\]/);
   assert.match(t, /MISSING\n- Deadline: To be confirmed \[Blocker\]/);
+});
+
+test("reply tones and the Hinglish guess", async () => {
+  const { buildClientReply: reply, guessTone, TONES } = await import("../public/js/brief.js");
+  const items = [{ category: "missing", priority: "blocker", question: "When do you need it?" }];
+  assert.match(reply(items, { tone: "formal" }), /^Hello,[\s\S]*1\. When do you need it\?[\s\S]*Best regards,$/m);
+  assert.match(reply(items, { tone: "hinglish" }), /Message ke liye thanks/);
+  assert.match(reply(items, { tone: "unknown" }), /^Hi,/, "unknown tone falls back to friendly");
+  assert.match(reply([], { tone: "hinglish" }), /Details ke liye thanks/);
+  assert.equal(guessTone("Bhai mujhe ek logo chahiye, jaldi kar do"), "hinglish");
+  assert.equal(guessTone("Make a presentation in 10 slides on computers"), "friendly");
+  assert.deepEqual(Object.keys(TONES), ["friendly", "formal", "hinglish"]);
 });

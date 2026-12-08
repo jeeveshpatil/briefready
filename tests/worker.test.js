@@ -228,3 +228,12 @@ test("the message text is never logged", async () => {
   assert.ok(!logs.join("\n").includes("SECRET"));
   assert.ok(!logs.join("\n").includes("9999999999"));
 });
+
+test("all models together stay inside one time budget", async () => {
+  const { callGemini } = await import("../worker/src/index.js");
+  let calls = 0;
+  const busy = async () => { calls++; return new Response(JSON.stringify({ error: { message: "overloaded" } }), { status: 503 }); };
+  const env = { GEMINI_API_KEY: "k", RETRY_DELAY_MS: 0, TOTAL_BUDGET_MS: 1000 };
+  await assert.rejects(callGemini("Need a logo for my bakery", env, busy), (e) => e.kind === "busy");
+  assert.equal(calls, 1, "no second model when the budget is nearly spent");
+});

@@ -65,6 +65,9 @@ export function buildGeminiRequest(text) {
       temperature: 0.2,
       responseMimeType: "application/json",
       responseJsonSchema: RESPONSE_SCHEMA,
+      // Gemini 3 models think at "high" by default, which took over 20 s per
+      // request on the live site. This task is extraction, so low is enough.
+      thinkingConfig: { thinkingLevel: "low" },
     },
   };
 }

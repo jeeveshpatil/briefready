@@ -78,5 +78,3 @@ Then set `window.BRIEFREADY_API = "http://localhost:8787"` in `public/config.js`
 ## License
 
 MIT
-
-The interface typeface is Schibsted Grotesk, served from `public/fonts/` under the SIL Open Font License 1.1 (see `public/fonts/OFL.txt`).

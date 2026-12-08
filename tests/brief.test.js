@@ -144,7 +144,7 @@ test("brief text groups points and marks missing ones To be confirmed", () => {
     { category: "missing", label: "Deadline", detail: "", quote: "", question: "When?", priority: "blocker" },
   ], SLIDES);
   const t = buildBriefText(items);
-  assert.match(t, /CONFIRMED\n- Slide count: 10 slides \[client said: "10 slides"\]/);
+  assert.match(t, /CONFIRMED\n- Slide count: \[AI wording\] 10 slides \[client said: "10 slides"\]/);
   assert.match(t, /MISSING\n- Deadline: To be confirmed \[Blocker\]/);
 });
 
@@ -225,4 +225,10 @@ test("each downgrade says the true reason", () => {
   assert.match(dates.detail, /^Number not in the quoted words\. AI said:/);
   assert.equal(gone.reason, "quote_missing");
   assert.match(gone.detail, /^Not in the message\. AI guessed:/);
+});
+
+test("a downgraded point asks a neutral question without the AI's numbers", () => {
+  const [it] = verifyItems([{ category: "confirmed", label: "Budget ₹50,000", detail: "Agreed", quote: "", question: "Is your budget ₹50,000?", priority: "blocker" }], SLIDES);
+  assert.equal(it.question, "Can you confirm the budget?");
+  assert.doesNotMatch(buildClientReply([it]), /50,000/);
 });

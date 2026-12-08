@@ -293,6 +293,8 @@ h2:focus { outline: none; }
 .label-input { flex: 1; min-width: 0; width: 0; font-weight: 750; font-size: 1.02rem; border: 0; background: transparent; padding: 2px 4px; margin-left: -4px; border-radius: 6px; }
 .label-input:hover { background: var(--hover); }
 .label-input:focus { outline: none; background: var(--signal-soft); }
+.label-input:focus-visible, .detail-input:focus-visible, .question-input:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
+.ai-wording { margin: 2px 0 0; font-size: .74rem; color: var(--ink-3); }
 .prio-select { appearance: none; -webkit-appearance: none; border: 1px solid var(--rule); border-radius: 999px; background: var(--surface); padding: 4px 12px; font-size: .82rem; font-weight: 700; min-height: 30px; cursor: pointer; }
 .prio-select.p-blocker { background: var(--m-ink); border-color: var(--m-ink); color: #fff; }
 [data-theme="dark"] .prio-select.p-blocker { color: #2a0b1d; }

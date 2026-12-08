@@ -278,7 +278,9 @@ function renderReadiness() {
     return p;
   }));
   const blockers = state.items.filter((it) => it.category !== "confirmed" && it.priority === "blocker").length;
-  els.readiness.textContent = blockers
+  els.readiness.textContent = !state.items.length
+    ? "No points left. Add one, or check another request."
+    : blockers
     ? `Ask ${blockers} blocker question${blockers === 1 ? "" : "s"} before you quote.`
     : c.unclear + c.missing
       ? "No blockers left. You could quote now, with the open points as assumptions."
@@ -344,6 +346,8 @@ function makePoint(it) {
     quote.append(m);
   }
 
+  // On a confirmed point only the quote is the client's; the detail is the AI's paraphrase.
+  node.querySelector(".ai-wording").hidden = !(it.category === "confirmed" && it.quote && !it.answered);
   const note = node.querySelector(".downgrade");
   note.hidden = !it.downgraded || it.answered;
   if (it.downgraded) note.textContent = DOWNGRADE_NOTE[it.reason] || DOWNGRADE_NOTE.quote_missing;

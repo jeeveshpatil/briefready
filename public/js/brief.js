@@ -164,7 +164,9 @@ export function verifyItems(items, originalText) {
         // The AI's value is a guess: keep it visible as a guess, never as a fact,
         // and ask a neutral question that doesn't put the guess in the client's mouth.
         if (detail) detail = clip(`${DOWNGRADE_PREFIX[reason]} ${detail}`, 300);
-        if (!question) question = `Can you confirm the ${label.toLowerCase()}?`;
+        // Never put the AI's (possibly injected) values in front of the client: no numbers, no guesses.
+        const topic = label.replace(/[^\s]*\d[^\s]*/g, "").replace(/\s+/g, " ").trim().toLowerCase() || "this point";
+        question = `Can you confirm the ${topic}?`;
       } else {
         question = ""; // confirmed points need no question
       }
@@ -200,7 +202,8 @@ export function buildBriefText(items, { title = "Project brief" } = {}) {
     for (const it of group) {
       let line = `- ${it.label}: `;
       if (cat === "missing") line += it.detail && it.detail !== "To be confirmed" ? `To be confirmed (${it.detail})` : "To be confirmed";
-      else line += it.detail || "(no detail)";
+      else line += it.detail || (it.answered ? "(answer not written yet)" : "(no detail)");
+      if (cat === "confirmed" && it.quote && !it.answered) line = line.replace(/: /, ": [AI wording] ");
       if (cat !== "missing" && it.quote) line += it.answered ? ` [first said: "${it.quote}"]` : ` [client said: "${it.quote}"]`;
       if (it.downgraded && !it.answered) line += " [not in the client's words, unverified]";
       if (it.answered) line += " [confirmed by you]";

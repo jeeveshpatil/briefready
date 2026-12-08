@@ -4,8 +4,8 @@ Last run on 8 Dec 2026, Node 22, Linux, Chromium via Playwright.
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit (all) | `npm test` | 63 passed, 0 failed |
-| Unit: brief logic and tones | `tests/brief.test.js` | 26 passed |
+| Unit (all) | `npm test` | 64 passed, 0 failed |
+| Unit: brief logic and tones | `tests/brief.test.js` | 27 passed |
 | Unit: reply editor state | `tests/editor.test.js` | 13 passed |
 | Unit: API handler | `tests/worker.test.js` | 22 passed (incl. the overall AI time budget) |
 | Unit: Vercel adapter | `tests/vercel.test.js` | 2 passed |
@@ -42,8 +42,8 @@ Automated tests replace Gemini with a fixture. Live checks against the deployed 
 - Paste → review shows 1 Confirmed, 2 Unclear, 3 Missing for the fixture; highlights match verified quotes only.
 - Editing a question and changing a priority updates the reply; Blockers come first.
 - Copy brief and copy reply put the expected text on the clipboard.
-- Remove and add points; "New request" keeps the pasted text.
-- No horizontal scroll on a phone; the copy bar stays visible.
+- Remove and add points; "Check another request" keeps the pasted text and the brief (Back to your brief).
+- No horizontal scroll on a phone; the bottom tool bar (Reply, undo, redo, preview, copy, Send) stays visible.
 - Errors: short input, the 6,000 character cap, and an empty AI result show plain messages and keep the text.
 - No console errors during the flow.
 

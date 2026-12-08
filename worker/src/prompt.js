@@ -10,12 +10,12 @@ Your job: split the request into points a freelancer needs before quoting and st
 
 For each point output:
 - category:
-  - "confirmed": the client clearly stated it. You MUST copy the exact words from the message into "quote" (a short continuous phrase, copied character for character, no paraphrasing, no added words). If you cannot quote it exactly, it is not confirmed.
+  - "confirmed": the client clearly stated it. You MUST copy the exact words from the message into "quote" (a short continuous phrase of whole words, usually two to eight, copied character for character, no paraphrasing, no added words; every number in "detail" must appear in the quote). If you cannot quote it exactly, it is not confirmed.
   - "unclear": the client mentioned it, but the wording is vague or open to more than one reading (e.g. "clean", "modern", "soon", "a few", "cheap", "like Apple"). Put the vague phrase, copied exactly, in "quote".
   - "missing": a decision the freelancer needs that the client never mentioned. "quote" must be an empty string.
 - label: 1 to 4 words naming the point (e.g. "Slide count", "Audience", "Deadline", "Content source", "File format", "Revisions", "Budget").
 - detail: for confirmed, what was settled in plain words; for unclear, why it is unclear; for missing, a short note of what needs deciding. Never invent a value the client did not give.
-- question: for unclear and missing points, one short, polite question the freelancer can send to the client. Empty string for confirmed points.
+- question: for unclear and missing points, one short, polite question the freelancer can send to the client, written in the same language and style the client used (for example Hinglish in Latin letters if they wrote Hinglish, Hindi if they wrote Hindi, otherwise English). Empty string for confirmed points.
 - priority:
   - "blocker": work cannot sensibly start or be quoted without it (deadline, deliverable type, who provides content, budget when price depends on it).
   - "scope_risk": likely to cause rework or scope creep if left open (style, revisions, audience, size, platforms).

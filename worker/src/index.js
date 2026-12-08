@@ -8,7 +8,8 @@ export const MAX_CHARS = 6000;
 export const MIN_CHARS = 10;
 const RATE_LIMIT = 10; // requests
 const RATE_WINDOW_MS = 60_000; // per minute, per IP, per Worker instance
-const GEMINI_TIMEOUT_MS = 20_000;
+const GEMINI_TIMEOUT_MS = 20_000; // one model
+const TOTAL_BUDGET_MS = 28_000;   // all models together, so a person never waits minutes
 const DEFAULT_MODEL = "gemini-3.8-flash"; // override with the GEMINI_MODEL variable
 // Tried in order when the main model is overloaded. GEMINI_FALLBACK_MODELS="" turns this off.
 const DEFAULT_FALLBACK_MODELS = "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite";
@@ -54,7 +55,7 @@ export function originAllowed(request, env) {
 
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin") || "";
-  const allowed = String(env.ALLOWED_ORIGINS ?? "*")
+  const allowed = String(env.ALLOWED_ORIGINS ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
@@ -121,10 +122,14 @@ export function modelChain(env) {
 
 export async function callGemini(text, env, fetchImpl = fetch) {
   const models = modelChain(env);
+  const budget = env.TOTAL_BUDGET_MS ?? TOTAL_BUDGET_MS;
+  const started = Date.now();
   let lastErr;
   for (let i = 0; i < models.length; i++) {
+    const left = budget - (Date.now() - started);
+    if (i > 0 && left < 3000) break; // not enough time left for another model
     try {
-      return await callGeminiModel(models[i], text, env, fetchImpl);
+      return await callGeminiModel(models[i], text, env, fetchImpl, Math.min(GEMINI_TIMEOUT_MS, Math.max(left, 3000)));
     } catch (e) {
       lastErr = e;
       if (!["busy", "timeout", "network"].includes(e.kind)) throw e;
@@ -134,10 +139,10 @@ export async function callGemini(text, env, fetchImpl = fetch) {
   throw lastErr;
 }
 
-async function callGeminiModel(model, text, env, fetchImpl) {
+async function callGeminiModel(model, text, env, fetchImpl, timeoutMs = GEMINI_TIMEOUT_MS) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), GEMINI_TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res;
   try {
     res = await fetchImpl(url, {
@@ -192,16 +197,15 @@ export default {
     if (url.pathname !== "/analyze") return error("not_found", "Not found.", 404, request, env);
     if (request.method !== "POST") return error("method", "Use POST.", 405, request, env);
 
-    if (!env.GEMINI_API_KEY) {
-      return error("not_configured", "The server is missing its AI key. Please tell the site owner.", 500, request, env);
-    }
-
     if (!originAllowed(request, env)) {
       return error("forbidden_origin", "This site is not allowed to use the BriefReady API.", 403, request, env);
     }
     const ctype = request.headers.get("Content-Type") || "";
     if (!ctype.toLowerCase().startsWith("application/json")) {
       return error("bad_request", "Send JSON with Content-Type: application/json.", 415, request, env);
+    }
+    if (!env.GEMINI_API_KEY) {
+      return error("not_configured", "The server is missing its AI key. Please tell the site owner.", 500, request, env);
     }
 
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";

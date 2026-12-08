@@ -64,7 +64,10 @@ test("confirmed item with a fabricated quote is downgraded to unclear with a que
   assert.equal(it.downgraded, true);
   assert.equal(it.quote, "");
   assert.match(it.question, /confirm/i);
-  assert.match(it.question, /College students/);
+  assert.equal(it.question, "Can you confirm the audience?", "a neutral question, not the AI's guess");
+  assert.equal(it.detail, "Not in the message. AI guessed: College students");
+  const text = buildBriefText([it]);
+  assert.match(text, /\[not in the client's words, unverified\]/);
   assert.equal(it.priority, "scope_risk", "a downgraded fact is at least a scope risk");
 });
 
@@ -117,7 +120,7 @@ test("model text containing HTML stays plain text in copied output", () => {
   assert.ok(reply.includes("<script>alert(1)</script>?"), "kept verbatim as text, the page renders with textContent");
 });
 
-test("questions are ordered Blocker, Scope-risk, Nice-to-have", () => {
+test("questions are ordered Blocker, Scope risk, Nice to have", () => {
   const items = verifyItems([
     { category: "missing", label: "A", detail: "", quote: "", question: "nice?", priority: "nice_to_have" },
     { category: "missing", label: "B", detail: "", quote: "", question: "block?", priority: "blocker" },
@@ -143,4 +146,55 @@ test("brief text groups points and marks missing ones To be confirmed", () => {
   const t = buildBriefText(items);
   assert.match(t, /CONFIRMED\n- Slide count: 10 slides \[client said: "10 slides"\]/);
   assert.match(t, /MISSING\n- Deadline: To be confirmed \[Blocker\]/);
+});
+
+test("reply tones and the Hinglish guess", async () => {
+  const { buildClientReply: reply, guessTone, TONES } = await import("../public/js/brief.js");
+  const items = [{ category: "missing", priority: "blocker", question: "When do you need it?" }];
+  assert.match(reply(items, { tone: "formal" }), /^Hello,[\s\S]*1\. When do you need it\?[\s\S]*Best regards,$/m);
+  assert.match(reply(items, { tone: "hinglish" }), /Message ke liye thanks/);
+  assert.match(reply(items, { tone: "unknown" }), /^Hi,/, "unknown tone falls back to friendly");
+  assert.match(reply([], { tone: "hinglish" }), /Details ke liye thanks/);
+  assert.equal(guessTone("Bhai mujhe ek logo chahiye, jaldi kar do"), "hinglish");
+  assert.equal(guessTone("Make a presentation in 10 slides on computers"), "friendly");
+  assert.deepEqual(Object.keys(TONES), ["friendly", "formal", "hinglish"]);
+});
+
+test("a point the freelancer marked as answered reads as confirmed by them, not unverified", () => {
+  const [it] = verifyItems([{ category: "confirmed", label: "Audience", detail: "College students", quote: "for college students", question: "", priority: "nice_to_have" }], SLIDES);
+  Object.assign(it, { answered: true, category: "confirmed", question: "", detail: "School teachers" });
+  const t = buildBriefText([it]);
+  assert.match(t, /- Audience: School teachers \[confirmed by you\]/);
+  assert.doesNotMatch(t, /unverified/);
+  assert.doesNotMatch(buildClientReply([it]), /audience/i, "no question is asked about it");
+});
+
+test("tiny or partial-word quotes are not evidence", () => {
+  assert.equal(quoteIsInText("10", SLIDES), false, "too short");
+  assert.equal(quoteIsInText("on", SLIDES), false, "too short");
+  assert.equal(quoteIsInText("slide", SLIDES), false, "inside the word 'slides'");
+  assert.equal(quoteIsInText("resentation", SLIDES), false, "inside a word");
+  assert.equal(quoteIsInText("computers", SLIDES), true, "a whole word is fine");
+  const r = locateQuote("topic", "My topics, then the topic.");
+  assert.equal("My topics, then the topic.".slice(r[0], r[1] + 1), "topic.", "skips the partial match and finds the whole word");
+});
+
+test("a confirmed number must be in the client's quoted words", () => {
+  const [budget, slides] = verifyItems([
+    { category: "confirmed", label: "Budget", detail: "₹10,000 agreed", quote: "10 slides", question: "", priority: "blocker" },
+    { category: "confirmed", label: "Slides", detail: "10 slides", quote: "10 slides", question: "", priority: "nice_to_have" },
+  ], SLIDES);
+  assert.equal(budget.category, "unclear");
+  assert.equal(budget.downgraded, true);
+  assert.equal(slides.category, "confirmed");
+  const [deadline] = verifyItems([{ category: "confirmed", label: "Deadline", detail: "Due tomorrow", quote: "on", question: "", priority: "blocker" }], SLIDES);
+  assert.equal(deadline.category, "unclear", "a two-letter quote cannot confirm a deadline");
+});
+
+test("an answered point's original vague words are labelled as what they first said", () => {
+  const [it] = verifyItems([{ category: "unclear", label: "Topic", detail: "Very broad", quote: "computers", question: "Which part?", priority: "scope_risk" }], SLIDES);
+  Object.assign(it, { answered: true, category: "confirmed", question: "", detail: "History of computers" });
+  const t = buildBriefText([it]);
+  assert.match(t, /- Topic: History of computers \[first said: "computers"\] \[confirmed by you\]/);
+  assert.doesNotMatch(t, /client said/);
 });

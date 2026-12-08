@@ -11,8 +11,8 @@ export const CATEGORY_LABEL = {
 
 export const PRIORITY_LABEL = {
   blocker: "Blocker",
-  scope_risk: "Scope-risk",
-  nice_to_have: "Nice-to-have",
+  scope_risk: "Scope risk",
+  nice_to_have: "Nice to have",
 };
 
 const PRIORITY_RANK = { blocker: 0, scope_risk: 1, nice_to_have: 2 };
@@ -29,25 +29,56 @@ export function normalizeForMatch(s) {
     .trim();
 }
 
-// True only when the quote is a non-trivial, exact (after normalisation) substring.
+const WORD_CHAR = /[\p{L}\p{N}\p{M}]/u;
+const MIN_QUOTE_CHARS = 4; // "10" or "on" proves nothing; "10 slides" does
+
+// A quote must carry at least a few letters or digits to count as evidence.
+function substantial(q) {
+  return (q.match(/[\p{L}\p{N}]/gu) || []).length >= MIN_QUOTE_CHARS;
+}
+
+// First index of q in norm that starts and ends on word boundaries, so "on"
+// never matches inside "Make a presentation" and "10" never matches inside "100".
+function findWhole(q, norm) {
+  let from = 0;
+  for (;;) {
+    const at = norm.indexOf(q, from);
+    if (at === -1) return -1;
+    const before = norm[at - 1], after = norm[at + q.length];
+    const startOk = !WORD_CHAR.test(q[0]) || !before || !WORD_CHAR.test(before);
+    const endOk = !WORD_CHAR.test(q[q.length - 1]) || !after || !WORD_CHAR.test(after);
+    if (startOk && endOk) return at;
+    from = at + 1;
+  }
+}
+
+// True only when the quote is a substantial, exact (after normalisation) run of whole words.
 export function quoteIsInText(quote, text) {
   const q = normalizeForMatch(quote);
-  if (q.length < 2) return false;
-  return normalizeForMatch(text).includes(q);
+  if (!substantial(q)) return false;
+  return findWhole(q, normalizeForMatch(text)) !== -1;
+}
+
+// Every number the AI states as confirmed must be in the client's quoted words.
+// Stops "Budget: ₹10,000 agreed" riding on a quote of "10 slides".
+export function numbersBackedByQuote(detail, quote) {
+  const nums = (t) => (String(t ?? "").replace(/(\d),(?=\d)/g, "$1").match(/\d+(?:\.\d+)?/g) || []);
+  const have = new Set(nums(quote));
+  return nums(detail).every((n) => have.has(n));
 }
 
 // Find where a verified quote sits in the original text, so the page can highlight it.
 // Returns [start, end] in the ORIGINAL string, or null.
 export function locateQuote(quote, text) {
   const q = normalizeForMatch(quote);
-  if (q.length < 2) return null;
+  if (!substantial(q)) return null;
   // Build normalised text with a map back to original indices.
   const src = String(text ?? "");
   let norm = "";
   const map = [];
   let lastSpace = true; // trims leading whitespace
   for (let i = 0; i < src.length; i++) {
-    const ch = /\s|[   ]/.test(src[i]) ? " " : normalizeForMatch(src[i]);
+    const ch = /\s|[\u00a0\u2007\u202f]/.test(src[i]) ? " " : normalizeForMatch(src[i]);
     if (ch === " ") {
       if (lastSpace) continue;
       lastSpace = true;
@@ -57,7 +88,7 @@ export function locateQuote(quote, text) {
     norm += ch;
     map.push(i);
   }
-  const at = norm.indexOf(q);
+  const at = findWhole(q, norm);
   if (at === -1) return null;
   return [map[at], map[at + q.length - 1] + 1];
 }
@@ -92,16 +123,15 @@ export function verifyItems(items, originalText) {
     const quoteOk = quote ? quoteIsInText(quote, originalText) : false;
 
     if (category === "confirmed") {
-      if (!quoteOk) {
+      if (!quoteOk || !numbersBackedByQuote(detail, quote)) {
         category = "unclear";
         downgraded = true;
         quote = "";
         if (priority === "nice_to_have") priority = "scope_risk";
-        if (!question) {
-          question = detail
-            ? `Can you confirm this: ${detail.replace(/[.?!]+$/, "")}?`
-            : `Can you confirm the ${label.toLowerCase()}?`;
-        }
+        // The AI's value is a guess: keep it visible as a guess, never as a fact,
+        // and ask a neutral question that doesn't put the guess in the client's mouth.
+        if (detail) detail = clip(`Not in the message. AI guessed: ${detail}`, 300);
+        if (!question) question = `Can you confirm the ${label.toLowerCase()}?`;
       } else {
         question = ""; // confirmed points need no question
       }
@@ -138,7 +168,9 @@ export function buildBriefText(items, { title = "Project brief" } = {}) {
       let line = `- ${it.label}: `;
       if (cat === "missing") line += it.detail && it.detail !== "To be confirmed" ? `To be confirmed (${it.detail})` : "To be confirmed";
       else line += it.detail || "(no detail)";
-      if (cat !== "missing" && it.quote) line += ` [client said: "${it.quote}"]`;
+      if (cat !== "missing" && it.quote) line += it.answered ? ` [first said: "${it.quote}"]` : ` [client said: "${it.quote}"]`;
+      if (it.downgraded && !it.answered) line += " [not in the client's words, unverified]";
+      if (it.answered) line += " [confirmed by you]";
       if (cat !== "confirmed") line += ` [${PRIORITY_LABEL[it.priority]}]`;
       lines.push(line);
     }
@@ -147,19 +179,49 @@ export function buildBriefText(items, { title = "Project brief" } = {}) {
   return lines.join("\n").trim() + "\n";
 }
 
-export function buildClientReply(items, { greeting = "Hi," } = {}) {
+// Reply wording. "friendly" is the default; "formal" for agencies and companies;
+// "hinglish" for clients who write in Hindi-English mix, as many do on WhatsApp.
+export const TONES = {
+  friendly: {
+    label: "Friendly",
+    greeting: "Hi,",
+    intro: "Thanks for reaching out. Before I start, could you help me with a few quick questions so I get it right the first time?",
+    outro: "Once I have these, I'll confirm the scope and timeline.",
+    signoff: "Thanks!",
+    none: "Thanks for the details. I have everything I need to get started and will share a first draft soon.",
+  },
+  formal: {
+    label: "Formal",
+    greeting: "Hello,",
+    intro: "Thank you for getting in touch. To make sure my quote is accurate, could you please confirm the following?",
+    outro: "Once I have your answers, I will send the scope, timeline and quote.",
+    signoff: "Best regards,",
+    none: "Thank you for the details. I have everything I need and will send the scope, timeline and quote shortly.",
+  },
+  hinglish: {
+    label: "Hinglish",
+    greeting: "Hi!",
+    intro: "Message ke liye thanks. Kaam shuru karne se pehle kuch quick questions hain, taaki pehli baar mein hi sahi bane:",
+    outro: "Ye mil jaaye, phir scope aur timeline confirm karte hain.",
+    signoff: "Thanks!",
+    none: "Details ke liye thanks. Sab clear hai, jaldi hi pehla draft share karte hain.",
+  },
+};
+
+// A light guess, used only to pick the starting tone. The person can change it.
+const HINGLISH_WORDS = /\b(hai|hain|chahiye|kya|karna|karo|kar|mujhe|humein|hume|aap|apna|nahi|bhi|jaldi|accha|achha|bhai|yaar|wala|wali|kuch|sab|kab|kitna|dena|banana|bana)\b/gi;
+export function guessTone(text) {
+  const hits = String(text ?? "").match(HINGLISH_WORDS);
+  return hits && hits.length >= 3 ? "hinglish" : "friendly";
+}
+
+export function buildClientReply(items, { tone = "friendly" } = {}) {
+  const t = TONES[tone] || TONES.friendly;
   const qs = sortQuestions(items);
-  if (!qs.length) {
-    return `${greeting}\n\nThanks for the details. I have everything I need to get started and will share a first draft soon.\n`;
-  }
-  const lines = [
-    greeting,
-    "",
-    "Thanks for reaching out. Before I start, could you help me with a few quick questions so I get it right the first time?",
-    "",
-  ];
+  if (!qs.length) return `${t.greeting}\n\n${t.none}\n`;
+  const lines = [t.greeting, "", t.intro, ""];
   qs.forEach((it, i) => lines.push(`${i + 1}. ${it.question}`));
-  lines.push("", "Once I have these, I'll confirm the scope and timeline.", "", "Thanks!");
+  lines.push("", t.outro, "", t.signoff);
   return lines.join("\n") + "\n";
 }
 

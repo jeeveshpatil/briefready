@@ -15,7 +15,7 @@ Statuses: NOT STARTED, IN PROGRESS, VERIFIED, BLOCKED, REQUIRES CONFIRMATION. Up
 | 9 | Three substantial Round 3 improvements | Form Q12-14 | Reply merge, screenshot input, scope agreement | Written in the team's submission pack and the PDF | VERIFIED | Kept outside the repo |
 | 10 | Built inside the event window | Rules | All commits on 7 and 8 Dec 2026 | Git history | VERIFIED | `git log` |
 | 11 | Disclose significant AI tools | Event FAQ, rule 8 | README "AI use disclosure", `docs/CONTRIBUTIONS.md`, technology answer | Written | VERIFIED | README |
-| 12 | Libraries and APIs allowed | Rules | Gemini API, Vercel, Cloudflare; no third-party code copied | Review | VERIFIED | No dependencies in `package.json` |
+| 12 | Libraries and APIs allowed | Rules | Gemini API, Vercel, Cloudflare; Schibsted Grotesk font (SIL OFL 1.1, licence in `public/fonts/`); no third-party code copied | Review | VERIFIED | No dependencies in `package.json` |
 | 13 | Team's own work, not plagiarised | Declaration | Original code; AI assistance disclosed | Review | REQUIRES CONFIRMATION | The team should read and understand the code before ticking the declaration |
 | 14 | Only the leader submits, once, on Lufolio and the form | Form, announcement | Nakul submits | — | REQUIRES CONFIRMATION | Also confirm whether members file individually |
 | 15 | Deadline | Announcements | Submit before 8 Dec 10:00 IST to be safe | — | REQUIRES CONFIRMATION | 8 Dec vs 9 Dec conflict |

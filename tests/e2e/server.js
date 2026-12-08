@@ -10,7 +10,7 @@ const VERCEL = JSON.parse(await readFile(new URL("../../vercel.json", import.met
 const SEC = Object.fromEntries(VERCEL.headers[0].headers.filter((h) => h.key !== "Strict-Transport-Security").map((h) => [h.key, h.value]));
 
 const ROOT = new URL("../../public/", import.meta.url).pathname;
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" };
 
 export function fixtureFetch(fixture) {
   return async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(fixture) }] } }] }));

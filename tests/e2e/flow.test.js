@@ -79,7 +79,7 @@ test("desktop: full flow with verified quotes, downgrade, edit and copy", async 
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^Hi,/);
   await page.click("#copy-brief");
   const brief = await page.evaluate(() => navigator.clipboard.readText());
-  assert.match(brief, /CONFIRMED\n- Slide count: 10 slides/);
+  assert.match(brief, /CONFIRMED\n- Slide count: \[AI wording\] 10 slides/);
   assert.match(brief, /Audience: School students \[Scope risk\]|Audience/);
 
   // Tabs filter the list.

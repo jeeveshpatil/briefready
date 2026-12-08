@@ -7,7 +7,7 @@ The same text the team submits on the form, kept here so it can be checked again
 - Paste a client's message (up to 6,000 characters) and get a draft brief in one click; three sample requests to try it, including one in Hinglish
 - Points labelled Confirmed, Unclear or Missing, grouped, counted and shown on a readiness meter that says how many blocker questions to ask before quoting
 - The client's message shown as a chat bubble with highlighter marks (green confirmed, yellow vague) and pins for decisions they never mentioned; click or tap a mark or pin to jump to its point
-- Browser-side quote check: a point stays Confirmed only if the client's exact whole words are in the message, every number in the point is in those words, and the words are about that point; otherwise it becomes Unclear, labelled with the reason (e.g. "Not in the message. AI guessed: ..."), with a neutral question to confirm it. The AI's one-line summary is labelled "not checked"
+- Browser-side quote check: a point stays Confirmed only if the client's exact whole words are in the message, every number in the point is in those words, and the words are about that point (a simple word match, so the AI's detail on Confirmed cards is labelled "AI's wording" with the client's words as evidence); otherwise it becomes Unclear, labelled with the reason (e.g. "Not in the message. AI guessed: ..."), with a neutral question to confirm it. The AI's one-line summary is labelled "not checked"
 - Missing points shown as "To be confirmed", never guessed
 - Priority on every open point (Blocker, Scope risk, Nice to have), changeable
 - Every point editable: name, detail, question and priority; add points the AI missed and remove wrong ones

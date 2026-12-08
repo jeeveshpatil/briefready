@@ -243,10 +243,12 @@ h2:focus { outline: none; }
 .review-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
 @media (min-width: 940px) {
   .review-grid { grid-template-columns: minmax(320px, .95fr) 1.15fr; }
-  /* Sticky, but never taller than the screen, so Send to client is always reachable. */
-  .convo { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 2px 6px 12px 2px; margin: -2px -6px 0 -2px; }
+  /* Sticky column with shorter boxes; the reply footer sticks to the bottom of the screen. */
+  .convo { position: sticky; top: 76px; }
   .original { max-height: 30vh; }
   .reply-editor { max-height: 44vh; }
+  /* Send to client stays in view while the column scrolls. */
+  .studio-foot { position: sticky; bottom: 0; z-index: 2; background: var(--surface); border-radius: 0 0 22px 22px; padding-top: 10px; padding-bottom: 14px; box-shadow: 0 -10px 16px -12px rgba(0, 0, 0, .25); }
 }
 
 .original { font-size: 1.08rem; line-height: 1.75; white-space: pre-wrap; word-break: break-word; max-height: 48vh; overflow: auto; }

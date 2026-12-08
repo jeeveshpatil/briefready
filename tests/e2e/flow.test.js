@@ -47,6 +47,14 @@ test("desktop: full flow with verified quotes, downgrade, edit and copy", async 
     await page.goto(base);
     await page.screenshot({ path: `${SHOTS}/1-paste.png` });
   }
+  // Dark by default; the switch flips the theme and remembers it.
+  await page.goto(base);
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
+  await page.click("#theme-toggle");
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
+  await page.reload();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
+  await page.click("#theme-toggle");
   await analyse(page);
 
   assert.equal(await page.locator(".point.confirmed").count(), 1, "fabricated 'for school students' is not confirmed");

@@ -9,6 +9,7 @@ BriefReady is a one-page tool for solo freelancers (designers, deck makers, web 
 - **Missing**: never mentioned. Shown as "To be confirmed", never guessed.
 - Each open point has a question tagged **Blocker**, **Scope-risk** or **Nice-to-have**.
 - Every field is editable. **Copy brief** copies the brief as plain text; **Copy reply to client** copies the questions, most important first, as a polite message.
+- **The reply to the client is a full editor.** Type anywhere in it. The reply as first written is kept unchanged, so **Revert to original** always brings it back (after asking, and Revert itself can be undone). Undo and redo cover every change (Ctrl Z, Ctrl Shift Z), **Preview** (Ctrl E) shows exactly the chat bubble that will be sent, and word and character counts update as you type. **Copy** and **Send to client** (WhatsApp, email, or another app on phones) always use the text on screen. Until you type in the reply it follows your edits to the points; after that it never overwrites your wording and offers "Rewrite reply from points" instead.
 
 Team **ScopeLock**, built for CodeAstra India 2026 (Round 2: The Build).
 

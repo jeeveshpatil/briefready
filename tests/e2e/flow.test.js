@@ -112,8 +112,142 @@ test("mobile: layout fits a phone and copy bar is reachable", async () => {
   await page.waitForSelector("#review:not([hidden])");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > screen.width || window.innerWidth > screen.width);
   assert.equal(overflow, false, "no horizontal scroll");
-  assert.ok(await page.isVisible("#copy-reply"));
+  assert.ok(await page.isVisible(".studio-dock .dock-send"), "send button reachable in the bottom bar");
+  assert.equal(await page.isVisible("#copy-reply"), false, "desktop toolbar copy is hidden on phones");
+
+  // The compact bottom bar edits the same reply.
+  const ta = page.locator("#reply-editor");
+  const original = await ta.inputValue();
+  await ta.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Thanks!");
+  await page.locator('.studio-dock [data-action="undo"]').click();
+  assert.equal(await ta.inputValue(), original);
+  await page.locator('.studio-dock [data-action="redo"]').click();
+  assert.match(await ta.inputValue(), /Thanks!$/);
+  await page.locator('.studio-dock [data-action="mode-toggle"]').click();
+  assert.ok(await page.isVisible("#reply-preview"));
+  assert.match(await page.textContent("#reply-text"), /Thanks!$/);
+  await page.locator(".studio-dock .dock-send").click();
+  assert.ok(await page.isVisible("#send-menu"));
+  const overflow2 = await page.evaluate(() => document.documentElement.scrollWidth > screen.width);
+  assert.equal(overflow2, false, "no horizontal scroll with the menu open");
+  if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${SHOTS}/6-send-mobile.png` }); }
+  await page.keyboard.press("Escape");
   if (SHOTS) { await page.waitForTimeout(1200); await page.screenshot({ path: `${SHOTS}/4-review-mobile.png`, fullPage: true }); }
+  await ctx.close();
+});
+
+test("reply editor: edit, undo/redo, preview, copy, send and revert use the right text", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await analyse(page);
+
+  const ta = page.locator("#reply-editor");
+  const status = page.locator("#reply-status");
+  const original = await ta.inputValue();
+  assert.match(original, /^Hi,\n\nThanks for reaching out/);
+  assert.equal(await status.textContent(), "Original");
+  assert.ok(await page.locator('[data-action="revert"]').first().isDisabled(), "nothing to revert yet");
+
+  // Points still drive the reply until the person types in it.
+  await page.locator(".point.missing .question-input").first().fill("When is the deadline?");
+  assert.match(await ta.inputValue(), /When is the deadline\?/);
+  await page.keyboard.press("Control+z"); // focus is in a card: the browser's own undo, not ours
+  await page.locator(".point.missing .question-input").first().fill("When do you need the final file?");
+  assert.equal(await ta.inputValue(), original);
+
+  // Edit live, with special characters and a new paragraph.
+  await ta.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("P.S. Budget ₹5,000 & “Hinglish” chalega 🙂");
+  const edited = await ta.inputValue();
+  assert.ok(edited.endsWith("P.S. Budget ₹5,000 & “Hinglish” chalega 🙂"));
+  assert.equal(await status.textContent(), "Edited");
+  assert.match(await page.textContent("#reply-meta"), /Edited just now/);
+  assert.match(await page.textContent("#word-count"), /^\d+ words$/);
+  assert.equal(await page.textContent("#reply-text"), edited, "preview text follows live");
+
+  // Our own undo/redo: buttons and keyboard.
+  await page.locator('.studio-tools [data-action="undo"]').click();
+  assert.equal(await ta.inputValue(), original);
+  assert.equal(await status.textContent(), "Original");
+  await page.locator('.studio-tools [data-action="redo"]').click();
+  assert.equal(await ta.inputValue(), edited);
+  await ta.focus();
+  await page.keyboard.press("Control+z");
+  assert.equal(await ta.inputValue(), original);
+  await page.keyboard.press("Control+Shift+z");
+  assert.equal(await ta.inputValue(), edited);
+
+  // A hand-edited reply is not overwritten when points change; it offers to rewrite.
+  await page.locator(".point.missing .question-input").last().fill("PDF or PPT?");
+  assert.equal(await ta.inputValue(), edited);
+  assert.ok(await page.isVisible("#rebuild-note"));
+
+  // Preview shows exactly what will be sent, and edits survive the switch.
+  await ta.focus();
+  await page.keyboard.press("Control+e");
+  assert.ok(await page.isVisible("#reply-preview"));
+  assert.equal(await page.isVisible("#reply-editor"), false);
+  assert.equal(await page.textContent("#reply-text"), edited);
+  if (SHOTS) { await page.locator("#studio").screenshot({ path: `${SHOTS}/7-preview.png` }); }
+  await page.locator('[data-action="mode-edit"]').click();
+  assert.equal(await ta.inputValue(), edited);
+
+  // Copy copies the edited version.
+  await page.click("#copy-reply");
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), edited);
+  assert.match(await page.textContent("#toast"), /Reply copied/);
+
+  // Send uses the latest edited text.
+  await page.locator('.send-wrap [data-action="send"]').click();
+  assert.ok(await page.isVisible("#send-menu"));
+  if (SHOTS) { await page.waitForTimeout(400); await page.locator("#studio").screenshot({ path: `${SHOTS}/8-send.png` }); }
+  const wa = await page.getAttribute("#send-whatsapp", "href");
+  assert.equal(decodeURIComponent(wa.split("?text=")[1]), edited);
+  const mail = await page.getAttribute("#send-email", "href");
+  assert.equal(decodeURIComponent(mail.split("?body=")[1]), edited.replace(/\n/g, "\r\n"));
+  const opened = [];
+  await ctx.route("https://wa.me/**", (r) => { opened.push(r.request().url()); r.fulfill({ status: 200, body: "ok" }); });
+  const [popup] = await Promise.all([ctx.waitForEvent("page"), page.click("#send-whatsapp")]);
+  await popup.waitForLoadState();
+  assert.equal(new URL(opened[0]).searchParams.get("text"), edited, "WhatsApp opens with the edited reply");
+  await popup.close();
+  assert.equal(await page.isVisible("#send-menu"), false);
+
+  // Revert asks first, Keep my edits cancels.
+  await page.locator('[data-action="revert"]').first().click();
+  assert.ok(await page.isVisible("#confirm"));
+  if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${SHOTS}/9-revert-confirm.png` }); }
+  await page.click("#confirm-cancel");
+  assert.equal(await ta.inputValue(), edited);
+  await page.locator('[data-action="revert"]').first().click();
+  await page.click("#confirm-ok");
+  assert.equal(await ta.inputValue(), original, "exact original back");
+  assert.equal(await status.textContent(), "Original");
+  assert.equal(await page.isVisible("#rebuild-note"), false);
+  await page.locator('.studio-tools [data-action="undo"]').click();
+  assert.equal(await ta.inputValue(), edited, "revert can be undone");
+
+  // Empty reply: copy and send are disabled, with a plain warning.
+  await ta.fill("");
+  assert.ok(await page.locator("#copy-reply").isDisabled());
+  assert.ok(await page.locator('.send-wrap [data-action="send"]').isDisabled());
+  assert.match(await page.textContent("#edit-state"), /empty/);
+  await page.locator('.studio-tools [data-action="undo"]').click();
+  assert.equal(await ta.inputValue(), edited);
+
+  // Leaving with edits asks first.
+  await page.click("#start-over");
+  assert.ok(await page.isVisible("#confirm"));
+  await page.keyboard.press("Escape");
+  assert.ok(await page.isVisible("#review"));
+  if (SHOTS) { await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: `${SHOTS}/5-editor-desktop.png`, fullPage: true }); }
+  assert.deepEqual(errors, []);
   await ctx.close();
 });
 

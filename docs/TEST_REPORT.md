@@ -46,6 +46,12 @@ Automated tests replace Gemini with a fixture. Live checks against the deployed 
 - Errors: short input, the 6,000 character cap, and an empty AI result show plain messages and keep the text.
 - No console errors during the flow.
 
+## Reply editor (8 Dec 2026)
+
+- `tests/editor.test.js` (12 unit tests): the original cannot be changed; typing is grouped into undo steps; undo/redo and a new edit dropping the redo branch; revert gives the exact original and can be undone; point changes are not hand edits; rewrite from points is undoable; empty replies; long text with emoji, ₹ and Devanagari; word and character counts; WhatsApp and email links carry the exact text.
+- `tests/e2e/flow.test.js` "reply editor" (browser): edit live, undo/redo by button and keyboard, hand edits survive point changes, Preview equals what is sent, Copy copies the edited text, WhatsApp opens with the edited text, Revert asks first then restores the original exactly, empty reply disables Copy and Send, leaving with edits asks first. The phone test drives the bottom tool bar.
+- Result: 54 unit tests and 5 browser tests pass.
+
 ## Live check (7 Dec 2026, ~19:45 IST, https://briefready-rouge.vercel.app)
 
 | Check | Result |

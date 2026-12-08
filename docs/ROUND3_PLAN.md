@@ -17,7 +17,7 @@ The same text the team submits on the form, kept here so it can be checked again
 - Edit the reply directly, with undo and redo, an Edited or Original label, word and character counts, Preview, and Revert to original (the first version is always kept)
 - Send to client: open WhatsApp or email with the edited reply already filled in, or use the phone's share sheet; Copy reply
 - Going back to the message keeps the brief; checking a new message asks before replacing edited work; closing the tab with an edited reply asks first
-- Dark and light themes (following the device setting); phone layout with a bottom toolbar (show reply, undo, redo, preview, copy, send)
+- Light (default) and dark themes; phone layout with a bottom toolbar (show reply, undo, redo, preview, copy, send)
 - Keyboard use: Ctrl+Enter to check, Ctrl+Z / Ctrl+Shift+Z / Ctrl+E in the reply, arrow keys on the filter tabs, visible focus everywhere
 - Cancel button and a time limit while waiting; automatic retry and fallback models when Google's AI is busy
 - Plain-language errors for empty, too-long, rate-limited and failed requests, keeping the pasted text

@@ -50,7 +50,11 @@
 | Path | Purpose |
 |---|---|
 | `public/index.html`, `styles.css` | Page structure and styles (phone-first, labels readable as text, not only colour). |
-| `public/js/app.js` | UI: input, API call, rendering, editing, copy. |
+| `public/js/app.js` | UI: input, API call with cancel and timeout, rendering, editing points, Mark as answered, Back to your brief, copy brief. |
+| `public/js/studio.js` | Reply studio: editor, preview, tone, toolbar, phone dock, send menu, keyboard shortcuts. |
+| `public/js/editor.js` | `ReplyDraft`: immutable original, undo/redo history, word and character counts, WhatsApp and email links. Pure, unit-tested. |
+| `public/js/ui.js` | Toast, copy to clipboard, confirm dialog. |
+| `public/js/theme.js` | Dark and light theme, saved in the browser, applied before first paint. |
 | `public/js/brief.js` | Pure logic: quote verification, brief and reply text. Shared with tests. |
 | `public/js/samples.js` | Three example requests written by the team. |
 | `public/config.js` | API address. No secrets. |

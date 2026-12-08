@@ -97,11 +97,10 @@ export function verifyItems(items, originalText) {
         downgraded = true;
         quote = "";
         if (priority === "nice_to_have") priority = "scope_risk";
-        if (!question) {
-          question = detail
-            ? `Can you confirm this: ${detail.replace(/[.?!]+$/, "")}?`
-            : `Can you confirm the ${label.toLowerCase()}?`;
-        }
+        // The AI's value is a guess: keep it visible as a guess, never as a fact,
+        // and ask a neutral question that doesn't put the guess in the client's mouth.
+        if (detail) detail = clip(`Not in the message. AI guessed: ${detail}`, 300);
+        if (!question) question = `Can you confirm the ${label.toLowerCase()}?`;
       } else {
         question = ""; // confirmed points need no question
       }
@@ -139,6 +138,8 @@ export function buildBriefText(items, { title = "Project brief" } = {}) {
       if (cat === "missing") line += it.detail && it.detail !== "To be confirmed" ? `To be confirmed (${it.detail})` : "To be confirmed";
       else line += it.detail || "(no detail)";
       if (cat !== "missing" && it.quote) line += ` [client said: "${it.quote}"]`;
+      if (it.downgraded && !it.answered) line += " [not in the client's words, unverified]";
+      if (it.answered) line += " [confirmed by you]";
       if (cat !== "confirmed") line += ` [${PRIORITY_LABEL[it.priority]}]`;
       lines.push(line);
     }

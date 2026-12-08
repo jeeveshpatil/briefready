@@ -58,6 +58,7 @@
 
         <div class="send-row">
           <span id="counter" class="counter" aria-live="polite">0 / 6000</span>
+          <button id="back-to-brief" class="btn btn-quiet back-btn" type="button" hidden>Back to your brief</button>
           <button id="analyze" class="btn btn-go" type="submit">
             <span class="btn-label">Check this request</span>
             <kbd class="kbd" aria-hidden="true">Ctrl ↵</kbd>
@@ -197,6 +198,7 @@
 
             <!-- phone: compact tool bar at the bottom -->
             <div class="studio-dock" role="toolbar" aria-label="Reply tools">
+              <button type="button" class="dock-btn" data-action="jump" aria-label="Show the reply"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5A2 2 0 015.5 3.5h9a2 2 0 012 2v6a2 2 0 01-2 2H9l-4 3v-3h0a1.5 1.5 0 01-1.5-1.5z"/></svg></button>
               <button type="button" class="dock-btn" data-action="undo" aria-label="Undo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5L3.5 9l4 4"/><path d="M4 9h8a4.5 4.5 0 010 9h-2"/></svg></button>
               <button type="button" class="dock-btn" data-action="redo" aria-label="Redo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 5l4 4-4 4"/><path d="M16 9H8a4.5 4.5 0 000 9h2"/></svg></button>
               <button type="button" class="dock-btn" data-action="mode-toggle" aria-label="Preview" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.5"/></svg></button>
@@ -218,7 +220,7 @@
             <button id="copy-brief" type="button" class="btn btn-quiet">Copy brief</button>
           </div>
 
-          <p class="hint">Click any text to edit it. Hover a point to find it in the message.</p>
+          <p class="hint"><span class="hint-hover">Click any text to edit it. Hover a point to find it in the message.</span><span class="hint-touch">Tap any text to edit it. Tap a highlighted phrase to jump to its point.</span></p>
           <div id="groups" role="tabpanel" aria-label="Points"></div>
 
           <div class="brief-foot">
@@ -273,6 +275,11 @@
           <span class="q-mark" aria-hidden="true">?</span>
           <textarea class="question-input" rows="1" maxlength="300" aria-label="Question for the client"></textarea>
         </label>
+        <div class="point-actions">
+          <p class="answered-note" hidden>Confirmed by you</p>
+          <button type="button" class="link-btn answer" data-act="answer">Mark as answered</button>
+          <button type="button" class="link-btn reopen" data-act="reopen" hidden>Reopen</button>
+        </div>
       </div>
     </article>
   </template>

@@ -15,7 +15,7 @@ For each point output:
   - "missing": a decision the freelancer needs that the client never mentioned. "quote" must be an empty string.
 - label: 1 to 4 words naming the point (e.g. "Slide count", "Audience", "Deadline", "Content source", "File format", "Revisions", "Budget").
 - detail: for confirmed, what was settled in plain words; for unclear, why it is unclear; for missing, a short note of what needs deciding. Never invent a value the client did not give.
-- question: for unclear and missing points, one short, polite question the freelancer can send to the client. Empty string for confirmed points.
+- question: for unclear and missing points, one short, polite question the freelancer can send to the client, written in the same language and style the client used (for example Hinglish in Latin letters if they wrote Hinglish, Hindi if they wrote Hindi, otherwise English). Empty string for confirmed points.
 - priority:
   - "blocker": work cannot sensibly start or be quoted without it (deadline, deliverable type, who provides content, budget when price depends on it).
   - "scope_risk": likely to cause rework or scope creep if left open (style, revisions, audience, size, platforms).

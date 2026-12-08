@@ -173,6 +173,8 @@ export function createStudio({ buildReply, isActive }) {
   on("mode-edit", () => { setMode("edit"); ed.editor.focus(); });
   on("mode-preview", () => setMode("preview"));
   on("mode-toggle", () => setMode(s.mode === "preview" ? "edit" : "preview"));
+  // Phones: the dock is always on screen, so it can bring the reply back into view from the points.
+  on("jump", () => ed.studio.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" }));
 
   // Keyboard: our own undo history (it also covers revert and rewrite), and Ctrl+E for preview.
   ed.studio.addEventListener("keydown", (e) => {

@@ -64,7 +64,10 @@ test("confirmed item with a fabricated quote is downgraded to unclear with a que
   assert.equal(it.downgraded, true);
   assert.equal(it.quote, "");
   assert.match(it.question, /confirm/i);
-  assert.match(it.question, /College students/);
+  assert.equal(it.question, "Can you confirm the audience?", "a neutral question, not the AI's guess");
+  assert.equal(it.detail, "Not in the message. AI guessed: College students");
+  const text = buildBriefText([it]);
+  assert.match(text, /\[not in the client's words, unverified\]/);
   assert.equal(it.priority, "scope_risk", "a downgraded fact is at least a scope risk");
 });
 
@@ -155,4 +158,13 @@ test("reply tones and the Hinglish guess", async () => {
   assert.equal(guessTone("Bhai mujhe ek logo chahiye, jaldi kar do"), "hinglish");
   assert.equal(guessTone("Make a presentation in 10 slides on computers"), "friendly");
   assert.deepEqual(Object.keys(TONES), ["friendly", "formal", "hinglish"]);
+});
+
+test("a point the freelancer marked as answered reads as confirmed by them, not unverified", () => {
+  const [it] = verifyItems([{ category: "confirmed", label: "Audience", detail: "College students", quote: "for college students", question: "", priority: "nice_to_have" }], SLIDES);
+  Object.assign(it, { answered: true, category: "confirmed", question: "", detail: "School teachers" });
+  const t = buildBriefText([it]);
+  assert.match(t, /- Audience: School teachers \[confirmed by you\]/);
+  assert.doesNotMatch(t, /unverified/);
+  assert.doesNotMatch(buildClientReply([it]), /audience/i, "no question is asked about it");
 });

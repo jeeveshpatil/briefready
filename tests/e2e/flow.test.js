@@ -116,6 +116,21 @@ test("desktop: full flow with verified quotes, downgrade, edit and copy", async 
   assert.equal(await page.locator(".point").count(), before);
   assert.match(await page.inputValue("#reply-editor"), /what you'd like for this/, "a new point's question is in the reply");
 
+  // The client answered in chat: mark a missing point as answered, then reopen it.
+  const confirmedBefore = await page.locator(".point.confirmed").count();
+  const missing = page.locator(".point.missing").first();
+  const mLabel = await missing.locator(".label-input").inputValue();
+  const mQuestion = await missing.locator(".question-input").inputValue();
+  await missing.locator(".answer").click();
+  assert.equal(await page.locator(".point.confirmed").count(), confirmedBefore + 1);
+  assert.ok(!(await page.inputValue("#reply-editor")).includes(mQuestion), "an answered question leaves the reply");
+  await page.keyboard.type("Next Friday");
+  const answered = page.locator(".point.confirmed", { has: page.locator(".answered-note:not([hidden])") });
+  assert.equal(await answered.locator(".label-input").inputValue(), mLabel);
+  await answered.locator(".reopen").click();
+  assert.equal(await page.locator(".point.confirmed").count(), confirmedBefore);
+  assert.ok((await page.inputValue("#reply-editor")).includes(mQuestion), "reopening brings the question back");
+
   await page.click("#start-over");
   assert.equal(await page.inputValue("#input"), TEXT, "the pasted text is kept");
   assert.deepEqual(errors, []);
@@ -261,11 +276,20 @@ test("reply editor: edit, undo/redo, preview, copy, send and revert use the righ
   await page.locator('.studio-tools [data-action="undo"]').click();
   assert.equal(await ta.inputValue(), edited);
 
-  // Leaving with edits asks first.
+  // Going back to the message keeps the brief; a new check with edits asks first.
   await page.click("#start-over");
-  assert.ok(await page.isVisible("#confirm"));
-  await page.keyboard.press("Escape");
+  assert.ok(await page.isVisible("#intake"));
+  assert.ok(!(await page.isVisible("#confirm")), "going back loses nothing, so no question");
+  await page.click("#back-to-brief");
   assert.ok(await page.isVisible("#review"));
+  assert.equal(await ta.inputValue(), edited, "the edited reply is still there");
+  await page.click("#start-over");
+  await page.click("#analyze");
+  assert.ok(await page.isVisible("#confirm"), "replacing an edited brief asks first");
+  await page.keyboard.press("Escape");
+  assert.ok(await page.isVisible("#intake"));
+  await page.click("#back-to-brief");
+  assert.equal(await ta.inputValue(), edited);
   if (SHOTS) { await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: `${SHOTS}/5-editor-desktop.png`, fullPage: true }); }
   assert.deepEqual(errors, []);
   await ctx.close();

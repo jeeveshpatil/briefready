@@ -4,8 +4,8 @@ Last run on 8 Dec 2026, Node 22, Linux, Chromium via Playwright.
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit (all) | `npm test` | 56 passed, 0 failed |
-| Unit: brief logic and tones | `tests/brief.test.js` | 20 passed |
+| Unit (all) | `npm test` | 57 passed, 0 failed |
+| Unit: brief logic and tones | `tests/brief.test.js` | 21 passed |
 | Unit: reply editor state | `tests/editor.test.js` | 12 passed |
 | Unit: API handler | `tests/worker.test.js` | 22 passed (incl. the overall AI time budget) |
 | Unit: Vercel adapter | `tests/vercel.test.js` | 2 passed |

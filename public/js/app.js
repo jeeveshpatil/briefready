@@ -88,6 +88,14 @@ els.form.addEventListener("submit", async (e) => {
   if (text.length > MAX) return showError(`That's ${text.length} characters. Trim it to under ${MAX}.`);
   if (!API) return showError("This copy of BriefReady isn't connected to its server (config.js has no API address).");
 
+  if (!backBtn.hidden && (studio.handEdited || state.edited)) {
+    const ok = await confirmDialog({
+      title: "Replace your current brief?",
+      body: "Checking this message makes a new brief and reply. Your edited points and reply will be replaced. Copy or send them first if you still need them.",
+      ok: "Check and replace",
+    });
+    if (!ok) return;
+  }
   els.analyze.disabled = true;
   show("loading");
   startLoadingText();
@@ -120,6 +128,8 @@ els.form.addEventListener("submit", async (e) => {
     state.items = verifyItems(data.items, text).map((it) => ({ ...it, id: state.nextId++ }));
     state.filter = "all";
     if (!state.items.length) throw new Error("No points came back for this message. Try again.");
+    state.edited = false;
+    backBtn.hidden = true;
     studio.start(guessTone(text));
     show("review");
     renderReview({ reveal: true });
@@ -144,19 +154,24 @@ els.form.addEventListener("submit", async (e) => {
 
 $("cancel").addEventListener("click", () => inflight?.abort("cancel"));
 
-$("start-over").addEventListener("click", async () => {
-  if (studio.handEdited) {
-    const ok = await confirmDialog({
-      title: "Check another request?",
-      body: "Your edited reply will be replaced by a new one when you check another request. Copy or send it first if you still need it.",
-      ok: "Check another request",
-    });
-    if (!ok) return;
-  }
+// Going back to the message keeps the brief: nothing is lost until a new check replaces it.
+const backBtn = $("back-to-brief");
+$("start-over").addEventListener("click", () => {
   show("intake");
+  backBtn.hidden = false;
   window.scrollTo({ top: 0 });
   els.input.focus();
 });
+backBtn.addEventListener("click", () => {
+  show("review");
+  window.scrollTo({ top: 0 });
+  $("review-title").focus({ preventScroll: true });
+});
+
+// Any change to the points counts as work worth keeping.
+els.groups.addEventListener("input", () => { state.edited = true; });
+els.groups.addEventListener("change", () => { state.edited = true; });
+els.groups.addEventListener("click", (e) => { if (e.target.closest(".remove, .link-btn")) state.edited = true; });
 
 // ---------- linking marks and points ----------
 const pointEl = (id) => els.groups.querySelector(`.point[data-id="${id}"]`);
@@ -186,6 +201,8 @@ function wireLink(node, id, label) {
   node.setAttribute("aria-label", `Go to point: ${label}`);
   node.addEventListener("mouseenter", () => setActive(id, true));
   node.addEventListener("mouseleave", () => setActive(id, false));
+  node.addEventListener("focus", () => setActive(id, true));
+  node.addEventListener("blur", () => setActive(id, false));
   node.addEventListener("click", () => goToPoint(id));
   node.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goToPoint(id); }
@@ -318,7 +335,33 @@ function makePoint(it) {
     quote.append(m);
   }
 
-  node.querySelector(".downgrade").hidden = !it.downgraded;
+  node.querySelector(".downgrade").hidden = !it.downgraded || it.answered;
+
+  // The client answered in chat: move the point to Confirmed, and let it be reopened.
+  const answerBtn = node.querySelector(".answer"), reopenBtn = node.querySelector(".reopen");
+  answerBtn.hidden = it.category === "confirmed";
+  reopenBtn.hidden = !it.answered;
+  node.querySelector(".answered-note").hidden = !it.answered;
+  answerBtn.setAttribute("aria-label", `Mark “${it.label}” as answered`);
+  reopenBtn.setAttribute("aria-label", `Reopen “${it.label}”`);
+  answerBtn.addEventListener("click", () => {
+    it.before = { category: it.category, question: it.question, detail: it.detail };
+    it.answered = true;
+    it.category = "confirmed";
+    it.question = "";
+    if (!it.detail || it.detail === "To be confirmed" || it.downgraded) it.detail = "";
+    renderReview();
+    const d = els.groups.querySelector(`[data-id="${it.id}"] .detail-input`);
+    if (d) { d.placeholder = "Write what the client answered"; d.focus(); }
+    toast(`“${it.label}” moved to Confirmed. Add their answer.`);
+  });
+  reopenBtn.addEventListener("click", () => {
+    const b = it.before || { category: "unclear", question: `Can you confirm the ${it.label.toLowerCase()}?`, detail: it.detail };
+    Object.assign(it, b, { answered: false, detail: it.detail || b.detail });
+    delete it.before;
+    renderReview();
+    toast(`“${it.label}” is open again`);
+  });
 
   const q = node.querySelector(".question-input");
   q.value = it.question;
@@ -413,6 +456,7 @@ tabs.forEach((t, i) => {
 $("add-point").addEventListener("click", () => {
   const it = { id: state.nextId++, category: "missing", priority: "scope_risk", label: "New point", detail: "To be confirmed", quote: "", question: "Could you tell me what you'd like for this?", downgraded: false };
   state.items.push(it);
+  state.edited = true;
   if (state.filter === "confirmed") setFilter("all");
   els.review.classList.remove("reveal");
   renderReview();

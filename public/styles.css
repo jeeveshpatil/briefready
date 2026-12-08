@@ -31,7 +31,7 @@
   --hover: #f1f3f9;
   --ink: #16213e;
   --ink-2: #4b5675;
-  --ink-3: #6b7494;
+  --ink-3: #59617c;
   --rule: #dce2ee;
   --rule-strong: #b7c1d8;
   --signal: #2b4eff;
@@ -249,6 +249,7 @@ h2:focus { outline: none; }
   .reply-editor { max-height: 44vh; }
   /* Send to client stays in view while the column scrolls. */
   .studio-foot { position: sticky; bottom: 0; z-index: 2; background: var(--surface); border-radius: 0 0 22px 22px; padding-top: 10px; padding-bottom: 14px; box-shadow: 0 -10px 16px -12px rgba(0, 0, 0, .25); }
+  .studio-foot::before { content: ""; position: absolute; left: 0; right: 0; top: -18px; height: 18px; background: linear-gradient(to bottom, transparent, var(--surface)); pointer-events: none; }
 }
 
 .original { font-size: 1.08rem; line-height: 1.75; white-space: pre-wrap; word-break: break-word; max-height: 48vh; overflow: auto; }
@@ -328,7 +329,7 @@ h2:focus { outline: none; }
    The outgoing message is a writing surface first: the text is the largest thing
    in the card, tools sit in one quiet row, and Preview turns it into the chat
    bubble the client will actually receive. */
-.studio { margin-top: 28px; background: var(--surface); border: 1px solid var(--rule); border-radius: 22px; border-top-right-radius: 8px; box-shadow: var(--shadow); position: relative; }
+.studio { margin-top: 28px; background: var(--surface); border: 1px solid var(--rule); border-radius: 22px; border-top-right-radius: 8px; box-shadow: var(--shadow); position: relative; scroll-margin-top: 80px; }
 .studio-head { padding: 16px 18px 10px; display: grid; gap: 5px; }
 .studio-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .studio-title { margin: 0; font: 750 1.05rem/1.2 var(--display); letter-spacing: -.01em; }
@@ -440,3 +441,19 @@ h2:focus { outline: none; }
   .specimen-gaps .gap-pin { opacity: 1; transform: none; }
   html { scroll-behavior: auto; }
 }
+
+/* Hints that match the device: hover wording for mice, tap wording for touch screens. */
+.hint-touch { display: none; }
+@media (hover: none) { .hint-hover { display: none; } .hint-touch { display: inline; } }
+
+/* Mark as answered / Reopen */
+.point-actions { display: flex; align-items: center; gap: 10px; justify-content: flex-end; margin-top: 6px; }
+.point-actions:not(:has(> :not([hidden]))) { display: none; }
+.answered-note { margin: 0 auto 0 0; font-size: .8rem; font-weight: 700; color: var(--c-ink); }
+.link-btn { border: 0; background: transparent; color: var(--signal-text); font: 600 .84rem/1 var(--text); padding: 8px 6px; border-radius: 8px; cursor: pointer; min-height: 32px; }
+.link-btn:hover { background: var(--hover); }
+.link-btn:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+/* Back to your brief, next to the main button */
+.send-row { flex-wrap: wrap; }
+.back-btn { margin-left: auto; }

@@ -55,7 +55,7 @@ export function originAllowed(request, env) {
 
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin") || "";
-  const allowed = String(env.ALLOWED_ORIGINS ?? "*")
+  const allowed = String(env.ALLOWED_ORIGINS ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
@@ -197,16 +197,15 @@ export default {
     if (url.pathname !== "/analyze") return error("not_found", "Not found.", 404, request, env);
     if (request.method !== "POST") return error("method", "Use POST.", 405, request, env);
 
-    if (!env.GEMINI_API_KEY) {
-      return error("not_configured", "The server is missing its AI key. Please tell the site owner.", 500, request, env);
-    }
-
     if (!originAllowed(request, env)) {
       return error("forbidden_origin", "This site is not allowed to use the BriefReady API.", 403, request, env);
     }
     const ctype = request.headers.get("Content-Type") || "";
     if (!ctype.toLowerCase().startsWith("application/json")) {
       return error("bad_request", "Send JSON with Content-Type: application/json.", 415, request, env);
+    }
+    if (!env.GEMINI_API_KEY) {
+      return error("not_configured", "The server is missing its AI key. Please tell the site owner.", 500, request, env);
     }
 
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";

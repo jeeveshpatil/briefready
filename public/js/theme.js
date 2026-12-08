@@ -1,15 +1,15 @@
 // Runs before the page paints, so there is no flash of the wrong theme.
-// Dark by default; the person's choice is remembered on this device.
+// Light by default; the person's choice is remembered on this device.
 (function () {
   var root = document.documentElement;
   var saved = null;
   try { saved = localStorage.getItem("briefready-theme"); } catch (e) { /* private mode */ }
-  apply(saved === "light" || saved === "dark" ? saved : "dark");
+  apply(saved === "light" || saved === "dark" ? saved : "light");
 
   function apply(theme) {
     root.dataset.theme = theme;
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", theme === "dark" ? "#0f1530" : "#f3f5fa");
+    if (meta) meta.setAttribute("content", theme === "dark" ? "#15171c" : "#f3f4f3");
     var btn = document.getElementById("theme-toggle");
     if (btn) btn.setAttribute("aria-label", theme === "dark" ? "Switch to light theme" : "Switch to dark theme");
   }

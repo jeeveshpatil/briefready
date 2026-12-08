@@ -4,14 +4,14 @@ Last run on 8 Dec 2026, Node 22, Linux, Chromium via Playwright.
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit (all) | `npm test` | 60 passed, 0 failed |
-| Unit: brief logic and tones | `tests/brief.test.js` | 23 passed |
+| Unit (all) | `npm test` | 61 passed, 0 failed |
+| Unit: brief logic and tones | `tests/brief.test.js` | 24 passed |
 | Unit: reply editor state | `tests/editor.test.js` | 13 passed |
 | Unit: API handler | `tests/worker.test.js` | 22 passed (incl. the overall AI time budget) |
 | Unit: Vercel adapter | `tests/vercel.test.js` | 2 passed |
 | Browser | `npm run test:e2e` (`tests/e2e/flow.test.js`) | 8 passed, 0 failed |
 
-Automated tests replace Gemini with a fixture. Live checks against the deployed site and the real Gemini API are recorded at the end.
+Automated tests replace Gemini with a fixture. Live checks against the deployed site and the real Gemini API are recorded at the end. They were run on 7 Dec, before the reply editor, Mark as answered and the stricter quote check (8 Dec); those are covered by the automated tests only, and the final deploy still needs a hand check on the live site.
 
 ## What is covered
 
@@ -49,7 +49,7 @@ Automated tests replace Gemini with a fixture. Live checks against the deployed 
 
 ## Reply editor (8 Dec 2026)
 
-- `tests/editor.test.js` (12 unit tests): the original cannot be changed; typing is grouped into undo steps; undo/redo and a new edit dropping the redo branch; revert gives the exact original and can be undone; point changes are not hand edits; rewrite from points is undoable; empty replies; long text with emoji, ₹ and Devanagari; word and character counts; WhatsApp and email links carry the exact text.
+- `tests/editor.test.js` (13 unit tests): the original cannot be changed; typing is grouped into undo steps; undo/redo and a new edit dropping the redo branch; revert gives the exact original, can be undone, and can hold the original when points have changed; point changes are not hand edits; rewrite from points is undoable; empty replies; long text with emoji, ₹ and Devanagari; word and character counts; WhatsApp and email links carry the exact text.
 - `tests/e2e/flow.test.js` "reply editor" (browser): edit live, undo/redo by button and keyboard, hand edits survive point changes, Preview equals what is sent, Copy copies the edited text, WhatsApp opens with the edited text, Revert asks first then restores the original exactly, empty reply disables Copy and Send, leaving with edits asks first. The phone test drives the bottom tool bar.
 - Result at that point: 54 unit tests and 5 browser tests passed.
 

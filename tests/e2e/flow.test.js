@@ -263,7 +263,7 @@ test("reply editor: edit, undo/redo, preview, copy, send and revert use the righ
   await page.locator('[data-action="revert"]').first().click();
   await page.click("#confirm-ok");
   assert.equal(await ta.inputValue(), original, "exact original back");
-  assert.equal(await status.textContent(), "Original");
+  assert.equal(await status.textContent(), "Original (points changed)");
   assert.ok(await page.isVisible("#rebuild-note"), "points changed since the first draft, so a rewrite is offered");
   await page.locator(".point.missing .question-input").first().fill("Deadline?");
   assert.equal(await ta.inputValue(), original, "the restored original is not silently replaced");
@@ -319,6 +319,17 @@ test("Hinglish messages get a Hinglish reply, and tone can be changed", async ()
   await page.selectOption("#reply-tone", "formal");
   assert.match(await page.inputValue("#reply-editor"), /^Hello,/);
   assert.equal(await page.textContent("#reply-status"), "Updated from points", "a tone change is not typing");
+  // Over typed text, the menu keeps the tone on screen until the rewrite is confirmed.
+  await page.locator("#reply-editor").click();
+  await page.keyboard.type(" P.S. thanks");
+  await page.selectOption("#reply-tone", "friendly");
+  assert.ok(await page.isVisible("#confirm"));
+  await page.click("#confirm-cancel");
+  assert.equal(await page.inputValue("#reply-tone"), "formal", "the menu matches the text");
+  await page.selectOption("#reply-tone", "friendly");
+  await page.click("#confirm-ok");
+  assert.match(await page.inputValue("#reply-editor"), /^Hi,/);
+  assert.equal(await page.inputValue("#reply-tone"), "friendly");
   await page.close();
 });
 
@@ -341,6 +352,9 @@ test("server errors are shown in plain words and the text is kept", async () => 
   const page = await browser.newPage();
   await page.goto(base);
   await page.fill("#input", "hi");
+  await page.click("#analyze");
+  assert.match(await page.textContent("#form-error"), /only 2 characters/);
+  await page.fill("#input", "   ");
   await page.click("#analyze");
   assert.match(await page.textContent("#form-error"), /full message/);
   await page.fill("#input", "x".repeat(6001));

@@ -168,7 +168,7 @@ export function buildBriefText(items, { title = "Project brief" } = {}) {
       let line = `- ${it.label}: `;
       if (cat === "missing") line += it.detail && it.detail !== "To be confirmed" ? `To be confirmed (${it.detail})` : "To be confirmed";
       else line += it.detail || "(no detail)";
-      if (cat !== "missing" && it.quote) line += ` [client said: "${it.quote}"]`;
+      if (cat !== "missing" && it.quote) line += it.answered ? ` [first said: "${it.quote}"]` : ` [client said: "${it.quote}"]`;
       if (it.downgraded && !it.answered) line += " [not in the client's words, unverified]";
       if (it.answered) line += " [confirmed by you]";
       if (cat !== "confirmed") line += ` [${PRIORITY_LABEL[it.priority]}]`;

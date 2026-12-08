@@ -310,6 +310,7 @@ h2:focus { outline: none; }
 .quote { margin: 4px 0 2px; font-size: .95rem; color: var(--ink); }
 .quote .m { font-weight: 600; }
 .quote::before { content: "They wrote "; color: var(--ink-3); font-size: .85rem; }
+.quote.was::before { content: "At first they wrote "; }
 .downgrade { margin: 4px 0; font-size: .85rem; color: var(--u-ink); background: var(--u-soft); padding: 6px 10px; border-radius: 10px; }
 .q-label { display: grid; grid-template-columns: 22px 1fr; gap: 6px; align-items: start; margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--rule); }
 .q-mark { width: 22px; height: 22px; border-radius: 50%; background: var(--signal); color: var(--on-signal); font: 800 .8rem/22px var(--display); text-align: center; margin-top: 3px; }

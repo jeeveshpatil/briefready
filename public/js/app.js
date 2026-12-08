@@ -1,9 +1,8 @@
 import {
   verifyItems, locateQuote, buildBriefText, buildClientReply, countByCategory,
-  CATEGORIES, CATEGORY_LABEL,
+  CATEGORIES, CATEGORY_LABEL, guessTone,
 } from "./brief.js";
 import { SAMPLES } from "./samples.js";
-import { guessTone } from "./brief.js";
 import { createStudio } from "./studio.js";
 import { toast, copy, confirmDialog } from "./ui.js";
 
@@ -23,7 +22,7 @@ const els = {
 const state = { text: "", summary: "", items: [], filter: "all", nextId: 1 };
 const studio = createStudio({
   buildReply: (tone) => buildClientReply(state.items, { tone }),
-  isActive: () => !els.review.hidden,
+  hasUnsavedPoints: () => Boolean(state.edited),
 });
 let inflight = null; // AbortController of the running request
 
@@ -84,7 +83,8 @@ function startLoadingText() {
 els.form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = els.input.value.trim();
-  if (text.length < 10) return showError("Paste the client's full message first. It needs at least a few words.");
+  if (!text) return showError("Paste the client's full message first.");
+  if (text.length < 10) return showError(`That's only ${text.length} characters. Paste the whole message (at least 10).`);
   if (text.length > MAX) return showError(`That's ${text.length} characters. Trim it to under ${MAX}.`);
   if (!API) return showError("This copy of BriefReady isn't connected to its server (config.js has no API address).");
 
@@ -98,6 +98,7 @@ els.form.addEventListener("submit", async (e) => {
   }
   els.analyze.disabled = true;
   show("loading");
+  $("cancel").focus(); // keyboard and screen-reader users can stop the wait straight away
   startLoadingText();
   inflight = new AbortController();
   // One limit for the whole wait, retry included, so nobody stares at a spinner for minutes.
@@ -335,6 +336,7 @@ function makePoint(it) {
     const m = document.createElement("mark");
     m.className = `m m-${it.answered ? "answered" : it.category}`;
     m.textContent = `“${it.quote}”`;
+    quote.classList.toggle("was", Boolean(it.answered));
     quote.append(m);
   }
 
@@ -352,7 +354,7 @@ function makePoint(it) {
     it.answered = true;
     it.category = "confirmed";
     it.question = "";
-    if (!it.detail || it.detail === "To be confirmed" || it.downgraded) it.detail = "";
+    it.detail = ""; // the old wording is kept in it.before for Reopen; the answer starts fresh
     renderReview();
     const d = els.groups.querySelector(`[data-id="${it.id}"] .detail-input`);
     if (d) { d.placeholder = "Write what the client answered"; d.focus(); }

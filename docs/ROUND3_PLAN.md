@@ -37,7 +37,7 @@ The planned sessions with 4 to 5 freelancers have not happened yet; they move to
 - The AI can still miss a point or mark something Unclear that is actually clear. The quote check only prevents false Confirmed points.
 - Quote matching is strict: if the AI changes a word or letter case, a true fact shows as Unclear.
 - The rate limit is counted per server instance, so it is not a hard global limit.
-- If Gemini is overloaded on both models, or our free quota runs out, users see "The AI service is busy". Answers take about 5 to 11 seconds.
+- If Gemini is overloaded on all four models, or our free quota runs out, users see "The AI service is busy". Answers take about 5 to 11 seconds.
 - Mixed-language messages work and the reply can be Hinglish, but the brief itself is in English.
 - Answers are entered by hand with Mark as answered; pasting the client's reply to update the brief automatically is Improvement 1.
 - We have not yet tested with real freelancers.

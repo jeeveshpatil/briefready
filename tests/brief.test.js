@@ -190,3 +190,11 @@ test("a confirmed number must be in the client's quoted words", () => {
   const [deadline] = verifyItems([{ category: "confirmed", label: "Deadline", detail: "Due tomorrow", quote: "on", question: "", priority: "blocker" }], SLIDES);
   assert.equal(deadline.category, "unclear", "a two-letter quote cannot confirm a deadline");
 });
+
+test("an answered point's original vague words are labelled as what they first said", () => {
+  const [it] = verifyItems([{ category: "unclear", label: "Topic", detail: "Very broad", quote: "computers", question: "Which part?", priority: "scope_risk" }], SLIDES);
+  Object.assign(it, { answered: true, category: "confirmed", question: "", detail: "History of computers" });
+  const t = buildBriefText([it]);
+  assert.match(t, /- Topic: History of computers \[first said: "computers"\] \[confirmed by you\]/);
+  assert.doesNotMatch(t, /client said/);
+});

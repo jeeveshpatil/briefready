@@ -10,9 +10,9 @@ const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").match
 
 /**
  * buildReply(tone) returns the reply written from the current points.
- * isActive() tells whether the review screen is showing (for the leave warning).
+ * hasUnsavedPoints() tells whether the person changed the points (for the leave warning).
  */
-export function createStudio({ buildReply, isActive }) {
+export function createStudio({ buildReply, hasUnsavedPoints = () => false }) {
   const ed = {
     studio: $("studio"), editor: $("reply-editor"), preview: $("reply-preview"), text: $("reply-text"),
     status: $("reply-status"), meta: $("reply-meta"), words: $("word-count"), chars: $("char-count"),
@@ -47,7 +47,8 @@ export function createStudio({ buildReply, isActive }) {
     const modified = d.isModified;
     const typed = d.handEdited && modified;
     ed.status.dataset.state = typed ? "edited" : modified ? "updated" : "original";
-    ed.status.textContent = typed ? "Edited" : modified ? "Updated from points" : "Original";
+    const stale = !modified && d.handEdited && s.pointsChanged; // original held after Revert, points moved on
+    ed.status.textContent = typed ? "Edited" : modified ? "Updated from points" : stale ? "Original (points changed)" : "Original";
     updateMeta();
 
     const w = countWords(text), c = countChars(text);
@@ -112,14 +113,24 @@ export function createStudio({ buildReply, isActive }) {
     render();
   });
 
-  ed.tone.addEventListener("change", () => {
-    s.tone = ed.tone.value;
-    if (!s.draft) return;
+  // The menu always shows the tone of the text on screen. Switching over typed text asks first.
+  ed.tone.addEventListener("change", async () => {
+    const next = ed.tone.value;
+    if (!s.draft) { s.tone = next; return; }
     if (s.draft.handEdited) {
-      s.pointsChanged = true;
+      ed.tone.value = s.tone;
+      const ok = await confirmDialog({
+        title: `Rewrite the reply in ${TONES[next].label} tone?`,
+        body: "The reply will be written again from your points. Your typing is replaced, and Undo brings it back.",
+        ok: `Rewrite in ${TONES[next].label}`,
+      });
+      if (!ok) return;
+      s.tone = next;
+      s.draft.rebuild(buildReply(s.tone));
+      s.pointsChanged = false;
       render();
-      toast("Your own wording is kept. Use “Rewrite reply from points” to switch tone.");
-    } else refresh();
+      toast(`Reply rewritten in ${TONES[next].label} tone. Undo brings your version back.`);
+    } else { s.tone = next; refresh(); }
   });
 
   function undo() { if (s.draft?.undo()) afterHistoryMove(); }
@@ -260,7 +271,7 @@ export function createStudio({ buildReply, isActive }) {
 
   // Don't lose a hand-edited reply by closing or reloading the tab by mistake.
   window.addEventListener("beforeunload", (e) => {
-    if (s.draft?.handEdited && isActive()) { e.preventDefault(); e.returnValue = ""; }
+    if (s.draft?.handEdited || hasUnsavedPoints()) { e.preventDefault(); e.returnValue = ""; }
   });
   window.addEventListener("resize", () => { if (s.mode === "edit" && s.draft) sizeEditor(); });
 

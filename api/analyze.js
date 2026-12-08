@@ -18,7 +18,8 @@ async function run(request) {
   url.pathname = "/analyze";
   const headers = new Headers(request.headers);
   // x-real-ip is set by Vercel's edge and can't be forged by the client.
-  const ip = request.headers.get("x-real-ip") || (request.headers.get("x-forwarded-for") || "").split(",")[0].trim();
+  // Without it, use the last hop of x-forwarded-for (added by the nearest proxy), never the first, which a client can write.
+  const ip = request.headers.get("x-real-ip") || (request.headers.get("x-forwarded-for") || "").split(",").pop().trim();
   if (ip) headers.set("CF-Connecting-IP", ip);
   const inner = new Request(url, {
     method: request.method,

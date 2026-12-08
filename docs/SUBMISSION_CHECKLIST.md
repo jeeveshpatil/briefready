@@ -12,7 +12,7 @@ Submitted by the team leader only, on **both** Lufolio and the Google Form, befo
 | Public repo | Ready | https://github.com/jeeveshpatil/briefready |
 | Updated PDF on Drive, anyone with link | Ready | "BriefReady Round 2 Update.pdf", shared as Anyone with the link → Viewer |
 | Features list | Ready | `docs/ROUND3_PLAN.md` (same text as the form) |
-| Technology details | Ready | `docs/ROUND3_PLAN.md` (same text as the form) |
+| Technology details | Ready | `docs/TECHNICAL_ARCHITECTURE.md` |
 | Changes from proposal | Ready | `docs/ROUND3_PLAN.md` (same text as the form) |
 | What doesn't work yet | Ready | `docs/ROUND3_PLAN.md` (same text as the form) |
 | Improvements 1 to 3 | Ready | `docs/ROUND3_PLAN.md` (same text as the form) |

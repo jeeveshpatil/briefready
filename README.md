@@ -40,7 +40,7 @@ More detail: [docs/TECHNICAL_ARCHITECTURE.md](docs/TECHNICAL_ARCHITECTURE.md).
 Needs Node 20+.
 
 ```bash
-npm test                 # 61 unit tests: quote checks, injection, validation, errors, reply editor, tones
+npm test                 # 63 unit tests: quote checks, injection, validation, errors, reply editor, tones
 npm run test:e2e         # 8 browser tests (needs Playwright + Chromium)
 ```
 
@@ -48,7 +48,7 @@ To run with the real AI:
 
 ```bash
 cd worker
-echo 'GEMINI_API_KEY=your-key' > .dev.vars   # never commit this file
+printf 'GEMINI_API_KEY=your-key\nALLOWED_ORIGINS=http://localhost:5173\n' > .dev.vars   # never commit this file
 npx wrangler dev                              # API on http://localhost:8787
 ```
 

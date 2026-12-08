@@ -10,7 +10,7 @@ Your job: split the request into points a freelancer needs before quoting and st
 
 For each point output:
 - category:
-  - "confirmed": the client clearly stated it. You MUST copy the exact words from the message into "quote" (a short continuous phrase of whole words, usually two to eight, copied character for character, no paraphrasing, no added words; every number in "detail" must appear in the quote). If you cannot quote it exactly, it is not confirmed.
+  - "confirmed": the client clearly stated it. You MUST copy the exact words from the message into "quote" (a short continuous phrase of whole words, usually two to eight, copied character for character, no paraphrasing, no added words; every number in "label" or "detail" must appear in the quote, and "detail" must only restate what the quote says, adding nothing). If you cannot quote it exactly, it is not confirmed.
   - "unclear": the client mentioned it, but the wording is vague or open to more than one reading (e.g. "clean", "modern", "soon", "a few", "cheap", "like Apple"). Put the vague phrase, copied exactly, in "quote".
   - "missing": a decision the freelancer needs that the client never mentioned. "quote" must be an empty string.
 - label: 1 to 4 words naming the point (e.g. "Slide count", "Audience", "Deadline", "Content source", "File format", "Revisions", "Budget").

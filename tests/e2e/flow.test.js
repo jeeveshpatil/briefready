@@ -47,13 +47,18 @@ test("desktop: full flow with verified quotes, downgrade, edit and copy", async 
     await page.goto(base);
     await page.screenshot({ path: `${SHOTS}/1-paste.png` });
   }
-  // Dark by default; the switch flips the theme and remembers it.
+  // Follows the device setting first; the switch flips the theme and remembers it.
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(base);
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
-  await page.click("#theme-toggle");
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
+  await page.emulateMedia({ colorScheme: "light" });
   await page.reload();
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light", "a light device gets the light theme");
+  await page.click("#theme-toggle");
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
+  await page.reload();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark", "the choice is remembered");
+  await page.click("#theme-toggle");
   await page.click("#theme-toggle");
   await analyse(page);
 
@@ -308,6 +313,7 @@ test("removing a point updates the reply without calling it an edit", async () =
   assert.ok(!(await page.inputValue("#reply-editor")).includes(q), "its question leaves the reply");
   assert.equal(await page.textContent("#reply-status"), "Updated from points");
   assert.ok(await page.locator('[data-action="revert"]').first().isDisabled(), "no typing, nothing to revert");
+  assert.ok(await page.evaluate(() => document.activeElement.matches(".remove, #add-point")), "focus stays near the removed point");
   await page.close();
 });
 

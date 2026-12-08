@@ -93,6 +93,38 @@ export function locateQuote(quote, text) {
   return [map[at], map[at + q.length - 1] + 1];
 }
 
+// Words that carry no meaning on their own, ignored when checking a quote backs a point.
+const STOP = new Set("the and for with from that this have has are was were will would should could can need needs want wants like about into your their they them our its it's not but all any some more most very just also only than then what when where which who how why".split(" "));
+const words = (t) => (String(t ?? "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+const stem = (w) => w.slice(0, 4);
+
+// A confirmed point must be about what its quote says: at least one meaningful word
+// (or number) of the label or detail must appear, roughly, in the quote. Catches a real
+// quote used to back an invented fact, e.g. "Budget agreed" backed by "logo for my bakery".
+export function quoteBacksPoint(label, detail, quote) {
+  const q = new Set(words(quote).map(stem));
+  return words(`${label} ${detail}`).some((w) => (w.length >= 3 || /\d/.test(w)) && !STOP.has(w) && q.has(stem(w)));
+}
+
+/** Why a Confirmed point failed the checks, or "" if it passed. */
+export function confirmProblem(label, detail, quote, originalText) {
+  if (!quote || !quoteIsInText(quote, originalText)) return "quote_missing";
+  if (!numbersBackedByQuote(`${label} ${detail}`, quote)) return "number_unbacked";
+  if (!quoteBacksPoint(label, detail, quote)) return "quote_unrelated";
+  return "";
+}
+
+export const DOWNGRADE_NOTE = {
+  quote_missing: "The AI called this confirmed, but those words aren't in the message. Ask to be sure.",
+  number_unbacked: "The AI added a number the client's quoted words don't show. Ask to be sure.",
+  quote_unrelated: "The AI called this confirmed, but the words it quoted are about something else. Ask to be sure.",
+};
+const DOWNGRADE_PREFIX = {
+  quote_missing: "Not in the message. AI guessed:",
+  number_unbacked: "Number not in the quoted words. AI said:",
+  quote_unrelated: "Not backed by the quoted words. AI said:",
+};
+
 function clip(s, n) {
   s = String(s ?? "").trim();
   return s.length > n ? s.slice(0, n - 1) + "…" : s;
@@ -118,19 +150,20 @@ export function verifyItems(items, originalText) {
     let detail = clip(raw.detail, 300);
     let quote = clip(raw.quote, 300);
     let question = clip(raw.question, 300);
-    let downgraded = false;
+    let downgraded = false, reason = "";
 
     const quoteOk = quote ? quoteIsInText(quote, originalText) : false;
 
     if (category === "confirmed") {
-      if (!quoteOk || !numbersBackedByQuote(detail, quote)) {
+      reason = confirmProblem(label, detail, quote, originalText);
+      if (reason) {
         category = "unclear";
         downgraded = true;
         quote = "";
         if (priority === "nice_to_have") priority = "scope_risk";
         // The AI's value is a guess: keep it visible as a guess, never as a fact,
         // and ask a neutral question that doesn't put the guess in the client's mouth.
-        if (detail) detail = clip(`Not in the message. AI guessed: ${detail}`, 300);
+        if (detail) detail = clip(`${DOWNGRADE_PREFIX[reason]} ${detail}`, 300);
         if (!question) question = `Can you confirm the ${label.toLowerCase()}?`;
       } else {
         question = ""; // confirmed points need no question
@@ -146,7 +179,7 @@ export function verifyItems(items, originalText) {
     }
     if (category === "missing" && !detail) detail = "To be confirmed";
 
-    out.push({ category, priority, label, detail, quote, question, downgraded });
+    out.push({ category, priority, label, detail, quote, question, downgraded, reason });
   }
   return out;
 }

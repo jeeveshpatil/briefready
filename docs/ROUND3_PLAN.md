@@ -7,7 +7,7 @@ The same text the team submits on the form, kept here so it can be checked again
 - Paste a client's message (up to 6,000 characters) and get a draft brief in one click; three sample requests to try it, including one in Hinglish
 - Points labelled Confirmed, Unclear or Missing, grouped, counted and shown on a readiness meter that says how many blocker questions to ask before quoting
 - The client's message shown as a chat bubble with highlighter marks (green confirmed, yellow vague) and pins for decisions they never mentioned; click or tap a mark or pin to jump to its point
-- Browser-side quote check: a point stays Confirmed only if the client's exact words are in the message; otherwise it becomes Unclear, labelled "Not in the message. AI guessed: ...", with a neutral question to confirm it
+- Browser-side quote check: a point stays Confirmed only if the client's exact whole words are in the message, every number in the point is in those words, and the words are about that point; otherwise it becomes Unclear, labelled with the reason (e.g. "Not in the message. AI guessed: ..."), with a neutral question to confirm it. The AI's one-line summary is labelled "not checked"
 - Missing points shown as "To be confirmed", never guessed
 - Priority on every open point (Blocker, Scope risk, Nice to have), changeable
 - Every point editable: name, detail, question and priority; add points the AI missed and remove wrong ones
@@ -17,7 +17,7 @@ The same text the team submits on the form, kept here so it can be checked again
 - Edit the reply directly, with undo and redo, an Edited or Original label, word and character counts, Preview, and Revert to original (the first version is always kept)
 - Send to client: open WhatsApp or email with the edited reply already filled in, or use the phone's share sheet; Copy reply
 - Going back to the message keeps the brief; checking a new message asks before replacing edited work; closing the tab with an edited reply asks first
-- Dark and light themes; phone layout with a bottom toolbar (show reply, undo, redo, preview, copy, send)
+- Dark and light themes (following the device setting); phone layout with a bottom toolbar (show reply, undo, redo, preview, copy, send)
 - Keyboard use: Ctrl+Enter to check, Ctrl+Z / Ctrl+Shift+Z / Ctrl+E in the reply, arrow keys on the filter tabs, visible focus everywhere
 - Cancel button and a time limit while waiting; automatic retry and fallback models when Google's AI is busy
 - Plain-language errors for empty, too-long, rate-limited and failed requests, keeping the pasted text

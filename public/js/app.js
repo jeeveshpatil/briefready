@@ -1,6 +1,6 @@
 import {
   verifyItems, locateQuote, buildBriefText, buildClientReply, countByCategory,
-  CATEGORIES, CATEGORY_LABEL, guessTone,
+  CATEGORIES, CATEGORY_LABEL, DOWNGRADE_NOTE, guessTone,
 } from "./brief.js";
 import { SAMPLES } from "./samples.js";
 import { createStudio } from "./studio.js";
@@ -312,7 +312,11 @@ function makePoint(it) {
   label.value = it.label;
   label.addEventListener("input", () => {
     it.label = label.value;
-    markEls(it.id).forEach((m) => { if (m.classList.contains("gap-pin")) m.textContent = it.label || "Untitled"; });
+    markEls(it.id).forEach((m) => {
+      if (m.classList.contains("gap-pin")) m.textContent = it.label || "Untitled";
+      m.title = it.label || "Untitled";
+      m.setAttribute("aria-label", `Go to point: ${it.label || "Untitled"}`);
+    });
     refreshReply();
   });
 
@@ -340,7 +344,9 @@ function makePoint(it) {
     quote.append(m);
   }
 
-  node.querySelector(".downgrade").hidden = !it.downgraded || it.answered;
+  const note = node.querySelector(".downgrade");
+  note.hidden = !it.downgraded || it.answered;
+  if (it.downgraded) note.textContent = DOWNGRADE_NOTE[it.reason] || DOWNGRADE_NOTE.quote_missing;
 
   // The client answered in chat: move the point to Confirmed, and let it be reopened.
   const answerBtn = node.querySelector(".answer"), reopenBtn = node.querySelector(".reopen");
@@ -362,7 +368,7 @@ function makePoint(it) {
   });
   reopenBtn.addEventListener("click", () => {
     const b = it.before || { category: "unclear", question: `Can you confirm the ${it.label.toLowerCase()}?`, detail: it.detail };
-    Object.assign(it, b, { answered: false, detail: it.detail || b.detail });
+    Object.assign(it, b, { answered: false });
     delete it.before;
     renderReview();
     toast(`“${it.label}” is open again`);
@@ -379,8 +385,13 @@ function makePoint(it) {
     setTimeout(() => {
       const i = state.items.indexOf(it);
       if (i === -1) return;
+      // Keep keyboard focus nearby: the next point's remove button, else Add a point.
+      const order = [...els.groups.querySelectorAll(".point")].map((n) => Number(n.dataset.id));
+      const nextId = order[order.indexOf(it.id) + 1] ?? order[order.indexOf(it.id) - 1];
       state.items.splice(i, 1);
       renderReview();
+      const next = els.groups.querySelector(`.point[data-id="${nextId}"] .remove`);
+      (next || $("add-point")).focus({ preventScroll: true });
       toast(`Removed “${it.label}”`);
     }, reduceMotion ? 0 : 220);
   });
@@ -424,7 +435,8 @@ function refreshReply() {
 }
 
 function renderReview({ reveal = false } = {}) {
-  els.summary.textContent = state.summary;
+  // The summary is the AI's own words and is not checked against the message, so it says so.
+  els.summary.textContent = state.summary ? `AI summary, not checked: ${state.summary}` : "";
   els.review.classList.toggle("reveal", reveal && !reduceMotion);
   renderOriginal();
   renderGaps();
@@ -474,5 +486,5 @@ $("add-point").addEventListener("click", () => {
 window.addEventListener("resize", () => els.groups.querySelectorAll("textarea").forEach(autosize));
 
 $("copy-brief").addEventListener("click", () =>
-  copy(buildBriefText(state.items, { title: state.summary ? `Project brief: ${state.summary}` : "Project brief" }), "Brief copied"));
+  copy(buildBriefText(state.items, { title: state.summary ? `Project brief\nAI summary (not checked against the message): ${state.summary}` : "Project brief" }), "Brief copied"));
 

@@ -1,10 +1,13 @@
 import {
   verifyItems, locateQuote, buildBriefText, buildClientReply, countByCategory,
-  CATEGORIES, CATEGORY_LABEL, guessTone,
+  CATEGORIES, CATEGORY_LABEL, guessTone, applyMerge, openBlockers,
 } from "./brief.js";
-import { SAMPLES } from "./samples.js";
+import { SAMPLES, SAMPLE_REPLIES } from "./samples.js";
 import { createStudio } from "./studio.js";
 import { toast, copy, confirmDialog } from "./ui.js";
+import * as store from "./store.js";
+import { checkFile, prepareImage, transcriptToText } from "./shot.js";
+import { createScopeView } from "./scopeview.js";
 
 const MAX = 6000;
 const API = String(window.BRIEFREADY_API || "").replace(/\/+$/, "");
@@ -19,12 +22,48 @@ const els = {
   groups: $("groups"), tpl: $("card-tpl"), replyText: $("reply-text"), toast: $("toast"),
 };
 
-const state = { text: "", summary: "", items: [], filter: "all", nextId: 1 };
+// replies: the client's answers merged so far (Improvement 1); undo: snapshots before each merge.
+const state = { text: "", summary: "", items: [], filter: "all", nextId: 1, replies: [], undo: [], sample: "", view: "intake", scopeMeta: null };
+let storageOk = true;
 const studio = createStudio({
-  buildReply: (tone) => buildClientReply(state.items, { tone }),
-  hasUnsavedPoints: () => Boolean(state.edited),
+  buildReply: (tone) => buildClientReply(state.items, { tone, round: state.replies.length }),
+  hasUnsavedPoints: () => !storageOk && Boolean(state.edited || studio.handEdited),
+  onChange: () => persistSoon(),
+});
+const scopeView = createScopeView({
+  getState: () => state,
+  onChange: () => persistSoon(),
+  onBack: () => go("review"),
 });
 let inflight = null; // AbortController of the running request
+
+// ---------- saving in this browser ----------
+function snapshot() {
+  return {
+    view: state.view, text: state.text, summary: state.summary, items: state.items, nextId: state.nextId,
+    replies: state.replies, edited: Boolean(state.edited), sample: state.sample,
+    draft: els.input.value, mergeDraft: $("merge-input").value,
+    reply: studio.snapshot(), scopeMeta: state.scopeMeta,
+  };
+}
+// Only a page that changed something saves, so an idle second tab (or the page
+// being reloaded) never overwrites work saved by another.
+let dirty = false;
+function persist() {
+  if (!dirty) return;
+  dirty = false;
+  if (!state.items.length && !els.input.value.trim() && !$("merge-input").value.trim()) { store.clear(); return; }
+  storageOk = store.save(snapshot());
+}
+let persistTimer;
+function persistSoon() {
+  dirty = true;
+  clearTimeout(persistTimer);
+  persistTimer = setTimeout(persist, 250);
+}
+// Every edit anywhere on the page is saved a moment later (after its own handler has run).
+["input", "change", "click"].forEach((ev) => document.addEventListener(ev, persistSoon));
+window.addEventListener("pagehide", persist);
 
 // ---------- intake ----------
 function updateCounter() {
@@ -66,8 +105,34 @@ function show(section) {
   els.intake.hidden = section !== "intake";
   els.loading.hidden = section !== "loading";
   els.review.hidden = section !== "review";
+  $("scope").hidden = section !== "scope";
   document.body.classList.toggle("reviewing", section === "review");
+  if (section !== "loading") state.view = section;
 }
+
+// The browser's Back button moves between the message, the brief and the scope.
+const HASH = { intake: "", review: "#brief", scope: "#scope" };
+function go(view, { push = true, focus = true } = {}) {
+  if (view === "review" && !state.items.length) view = "intake";
+  if (view === "scope" && !scopeView.ready()) view = state.items.length ? "review" : "intake";
+  show(view);
+  backBtn.hidden = !(view === "intake" && state.items.length);
+  if (view === "review") renderReview();
+  if (view === "scope") scopeView.open();
+  const want = HASH[view];
+  if (push && location.hash !== want) history.pushState({ view }, "", want || location.pathname + location.search);
+  window.scrollTo({ top: 0 });
+  if (!focus) return;
+  if (view === "review") $("review-title").focus({ preventScroll: true });
+  else if (view === "scope") $("scope-title").focus({ preventScroll: true });
+  else els.input.focus({ preventScroll: true });
+  persistSoon();
+}
+window.addEventListener("popstate", () => {
+  const view = location.hash === "#scope" ? "scope" : location.hash === "#brief" ? "review" : "intake";
+  if (inflight) inflight.abort("cancel");
+  go(view, { push: false });
+});
 
 const LOADING_STEPS = ["Reading the request…", "Checking every quote against their words…", "Sorting what to ask first…"];
 let loadingTimer;
@@ -82,13 +147,14 @@ function startLoadingText() {
 
 els.form.addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (inflight) return; // one request at a time, whatever was pressed twice
   const text = els.input.value.trim();
   if (!text) return showError("Paste the client's full message first.");
   if (text.length < 10) return showError(`That's only ${text.length} characters. Paste the whole message (at least 10).`);
   if (text.length > MAX) return showError(`That's ${text.length} characters. Trim it to under ${MAX}.`);
   if (!API) return showError("This copy of BriefReady isn't connected to its server (config.js has no API address).");
 
-  if (!backBtn.hidden && (studio.handEdited || state.edited)) {
+  if (state.items.length && (studio.handEdited || state.edited || state.replies.length)) {
     const ok = await confirmDialog({
       title: "Replace your current brief?",
       body: "Checking this message makes a new brief and reply. Your edited points and reply will be replaced. Copy or send them first if you still need them.",
@@ -130,14 +196,20 @@ els.form.addEventListener("submit", async (e) => {
     state.filter = "all";
     if (!state.items.length) throw new Error("No points came back for this message. Try again.");
     state.edited = false;
-    backBtn.hidden = true;
+    state.replies = [];
+    state.undo = [];
+    state.scopeMeta = null;
+    state.sample = Object.keys(SAMPLES).find((k) => SAMPLES[k].trim() === text) || "";
+    resetMergeUi();
     studio.start(guessTone(text));
-    show("review");
+    go("review", { focus: false });
     renderReview({ reveal: true });
-    window.scrollTo({ top: 0 });
     $("review-title").focus({ preventScroll: true });
+    dirty = true;
+    persist();
   } catch (err) {
     show("intake");
+    backBtn.hidden = !state.items.length;
     const reason = inflight?.signal.aborted ? inflight.signal.reason : null;
     if (reason === "cancel") showError("");
     else if (reason === "timeout") showError("The AI is taking too long right now. Your text is still here, so try again in a minute.");
@@ -158,17 +230,10 @@ $("cancel").addEventListener("click", () => inflight?.abort("cancel"));
 // Going back to the message keeps the brief: nothing is lost until a new check replaces it.
 const backBtn = $("back-to-brief");
 $("start-over").addEventListener("click", () => {
-  show("intake");
-  backBtn.hidden = false;
-  window.scrollTo({ top: 0 });
-  els.input.focus();
+  go("intake");
   els.input.select(); // typing or pasting replaces the old message straight away
 });
-backBtn.addEventListener("click", () => {
-  show("review");
-  window.scrollTo({ top: 0 });
-  $("review-title").focus({ preventScroll: true });
-});
+backBtn.addEventListener("click", () => go("review"));
 
 // Any change to the points counts as work worth keeping.
 els.groups.addEventListener("input", () => { state.edited = true; });
@@ -212,12 +277,13 @@ function wireLink(node, id, label) {
 }
 
 // ---------- review rendering ----------
-function renderOriginal() {
+// round 0 is the first message; round n is the client's n-th reply.
+function markedText(source, round) {
   // Text nodes only: model output never becomes HTML.
   const ranges = [];
   for (const it of state.items) {
-    if (!it.quote || it.category === "missing") continue;
-    const r = locateQuote(it.quote, state.text);
+    if (!it.quote || it.category === "missing" || (it.round || 0) !== round) continue;
+    const r = locateQuote(it.quote, source);
     if (r) ranges.push({ start: r[0], end: r[1], it });
   }
   ranges.sort((a, b) => a.start - b.start || b.end - a.end);
@@ -225,7 +291,7 @@ function renderOriginal() {
   let pos = 0, n = 0;
   for (const r of ranges) {
     if (r.start < pos) continue; // overlapping quotes: keep the first
-    frag.append(document.createTextNode(state.text.slice(pos, r.start)));
+    frag.append(document.createTextNode(source.slice(pos, r.start)));
     const m = document.createElement("mark");
     // A point the freelancer answered is not the client's confirmation: it gets its own mark.
     const kind = r.it.answered ? "Answered by you" : CATEGORY_LABEL[r.it.category];
@@ -233,13 +299,35 @@ function renderOriginal() {
     m.style.setProperty("--i", n++);
     m.tabIndex = 0;
     m.title = `${kind}: ${r.it.label}`;
-    m.textContent = state.text.slice(r.start, r.end);
+    m.textContent = source.slice(r.start, r.end);
     wireLink(m, r.it.id, `${r.it.label} (${kind})`);
     frag.append(m);
     pos = r.end;
   }
-  frag.append(document.createTextNode(state.text.slice(pos)));
-  els.original.replaceChildren(frag);
+  frag.append(document.createTextNode(source.slice(pos)));
+  return frag;
+}
+
+function renderOriginal() {
+  els.original.replaceChildren(markedText(state.text, 0));
+  $("replies").replaceChildren(...state.replies.map((reply, i) => {
+    const wrap = document.createElement("div");
+    wrap.className = "reply-round";
+    const th = document.createElement("div");
+    th.className = "thread";
+    const who = document.createElement("span");
+    who.className = "who";
+    who.textContent = `Client's reply${state.replies.length > 1 ? ` ${i + 1}` : ""}`;
+    th.append(who);
+    const b = document.createElement("div");
+    b.className = "bubble bubble-in original";
+    b.tabIndex = 0;
+    b.setAttribute("role", "region");
+    b.setAttribute("aria-label", `The client's reply${state.replies.length > 1 ? ` ${i + 1}` : ""}, with marks`);
+    b.append(markedText(reply, i + 1));
+    wrap.append(th, b);
+    return wrap;
+  }));
 }
 
 function renderGaps() {
@@ -281,9 +369,11 @@ function renderReadiness() {
   els.readiness.textContent = blockers
     ? `Ask ${blockers} blocker question${blockers === 1 ? "" : "s"} before you quote.`
     : c.unclear + c.missing
-      ? "No blockers left. You could quote now, with the open points as assumptions."
+      ? "No blockers left. You can quote now, with the open points listed as still to agree."
       : "Everything is confirmed. You're ready to quote.";
 
+  scopeView.renderGate();
+  renderJourney(blockers);
   const open = c.unclear + c.missing;
   document.querySelector('[data-count="all"]').textContent = state.items.length;
   document.querySelector('[data-count="open"]').textContent = open;
@@ -337,10 +427,17 @@ function makePoint(it) {
     m.className = `m m-${it.answered ? "answered" : it.category}`;
     m.textContent = `“${it.quote}”`;
     quote.classList.toggle("was", Boolean(it.answered));
+    quote.classList.toggle("from-reply", !it.answered && Boolean(it.round));
     quote.append(m);
   }
 
-  node.querySelector(".downgrade").hidden = !it.downgraded || it.answered;
+  const note = node.querySelector(".downgrade");
+  if (it.mergeNote && it.category !== "confirmed") {
+    note.textContent = it.mergeNote;
+    note.hidden = false;
+  } else {
+    note.hidden = !it.downgraded || it.answered;
+  }
 
   // The client answered in chat: move the point to Confirmed, and let it be reopened.
   const answerBtn = node.querySelector(".answer"), reopenBtn = node.querySelector(".reopen");
@@ -350,7 +447,7 @@ function makePoint(it) {
   answerBtn.setAttribute("aria-label", `Mark “${it.label}” as answered`);
   reopenBtn.setAttribute("aria-label", `Reopen “${it.label}”`);
   answerBtn.addEventListener("click", () => {
-    it.before = { category: it.category, question: it.question, detail: it.detail };
+    it.before = { category: it.category, question: it.question, detail: it.detail, round: it.round || 0 };
     it.answered = true;
     it.category = "confirmed";
     it.question = "";
@@ -362,7 +459,7 @@ function makePoint(it) {
   });
   reopenBtn.addEventListener("click", () => {
     const b = it.before || { category: "unclear", question: `Can you confirm the ${it.label.toLowerCase()}?`, detail: it.detail };
-    Object.assign(it, b, { answered: false, detail: it.detail || b.detail });
+    Object.assign(it, b, { answered: false, detail: it.detail || b.detail, round: b.round || 0 });
     delete it.before;
     renderReview();
     toast(`“${it.label}” is open again`);
@@ -425,6 +522,7 @@ function refreshReply() {
 
 function renderReview({ reveal = false } = {}) {
   els.summary.textContent = state.summary;
+  renderMergePanel();
   els.review.classList.toggle("reveal", reveal && !reduceMotion);
   renderOriginal();
   renderGaps();
@@ -476,3 +574,342 @@ window.addEventListener("resize", () => els.groups.querySelectorAll("textarea").
 $("copy-brief").addEventListener("click", () =>
   copy(buildBriefText(state.items, { title: state.summary ? `Project brief: ${state.summary}` : "Project brief" }), "Brief copied"));
 
+
+// The three steps of the journey, so a first-time user always sees what comes next.
+function renderJourney(blockers) {
+  const steps = Object.fromEntries([...document.querySelectorAll("#journey li")].map((li) => [li.dataset.step, li]));
+  const ready = scopeView.ready();
+  const set = (li, st) => {
+    li.dataset.state = st;
+    if (st === "current") li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+  };
+  set(steps.brief, state.replies.length || ready ? "done" : "current");
+  set(steps.answers, ready ? "done" : state.replies.length ? "current" : "next");
+  set(steps.scope, ready ? "current" : "next");
+  const n = state.replies.length;
+  steps.answers.querySelector(".j-text").textContent = n ? `Their answers (${n} ${n === 1 ? "reply" : "replies"})` : blockers ? `Their answers (${blockers} blocker${blockers === 1 ? "" : "s"} to ask)` : "Their answers";
+}
+
+// ---------- Improvement 1: merge the client's reply ----------
+const merge = {
+  details: $("merge"), form: $("merge-form"), input: $("merge-input"), go: $("merge-go"),
+  counter: $("merge-counter"), error: $("merge-error"), sample: $("merge-sample"),
+  report: $("merge-report"), reportText: $("merge-report-text"), undo: $("merge-undo"),
+};
+const MAX_REPLY = 3000;
+let mergeInflight = null;
+
+function mergeError(msg) {
+  merge.error.textContent = msg;
+  merge.error.hidden = !msg;
+}
+function updateMergeCounter() {
+  const n = merge.input.value.length;
+  merge.counter.textContent = n > MAX_REPLY ? `${n} / ${MAX_REPLY}: ${n - MAX_REPLY} too many` : `${n} / ${MAX_REPLY}`;
+  merge.counter.classList.toggle("over", n > MAX_REPLY);
+}
+merge.input.addEventListener("input", () => { updateMergeCounter(); mergeError(""); });
+merge.input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); merge.form.requestSubmit(); }
+});
+merge.sample.addEventListener("click", () => {
+  merge.input.value = SAMPLE_REPLIES[state.sample] || "";
+  updateMergeCounter();
+  mergeError("");
+  merge.input.focus();
+});
+
+function resetMergeUi() {
+  merge.input.value = "";
+  merge.details.open = false;
+  merge.report.hidden = true;
+  mergeError("");
+  updateMergeCounter();
+}
+
+function renderMergePanel() {
+  const open = state.items.filter((it) => it.category !== "confirmed").length;
+  merge.details.hidden = !open;
+  merge.sample.hidden = !(state.sample && SAMPLE_REPLIES[state.sample] && state.replies.length === 0);
+  merge.undo.hidden = !state.undo.length;
+}
+
+merge.form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (mergeInflight) return;
+  const reply = merge.input.value.trim();
+  const open = state.items.filter((it) => it.category !== "confirmed");
+  if (!open.length) return mergeError("Every point is already confirmed. Nothing to update.");
+  if (reply.length < 2) return mergeError("Paste what the client answered first.");
+  if (reply.length > MAX_REPLY) return mergeError(`That's ${reply.length} characters. Trim it to under ${MAX_REPLY}.`);
+  if (state.replies.some((r) => r.trim() === reply)) return mergeError("You've already added this reply. Paste their newest answer.");
+
+  mergeInflight = new AbortController();
+  const giveUp = setTimeout(() => mergeInflight?.abort("timeout"), 70_000);
+  merge.go.disabled = true;
+  merge.input.readOnly = true;
+  const label = merge.go.textContent;
+  merge.go.textContent = "Reading their reply…";
+  mergeError("");
+  try {
+    const send = () => fetch(`${API}/merge`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        original: state.text,
+        reply,
+        points: open.map((it) => ({ id: String(it.id), label: it.label, question: it.question })),
+      }),
+      signal: mergeInflight.signal,
+    });
+    let res = await send();
+    if (res.status === 503) {
+      merge.go.textContent = "Google's AI is busy, trying again…";
+      await new Promise((r) => setTimeout(r, 4000));
+      res = await send();
+    }
+    let data = null;
+    try { data = await res.json(); } catch { /* handled below */ }
+    if (!res.ok || !data || data.error) throw new Error(data?.error?.message || `The server answered with an error (${res.status}). Try again.`);
+
+    const round = state.replies.length + 1;
+    const before = { items: structuredClone(state.items), replies: [...state.replies], nextId: state.nextId, reply: studio.snapshot() };
+    const { items, report } = applyMerge(state.items, data, reply, round);
+    state.items = items.map((it) => (it.id ? it : { ...it, id: state.nextId++ }));
+    state.replies.push(reply);
+    state.undo.push(before);
+    state.edited = true;
+    merge.input.value = "";
+    updateMergeCounter();
+    merge.details.open = false;
+    studio.start(guessTone(state.text)); // the follow-up reply asks only what is still open
+    renderReview();
+    showMergeReport(report);
+    dirty = true;
+    persist();
+  } catch (err) {
+    const reason = mergeInflight?.signal.aborted ? mergeInflight.signal.reason : null;
+    mergeError(reason === "timeout" ? "The AI is taking too long right now. Their reply is still here, so try again in a minute."
+      : reason === "cancel" ? ""
+      : err instanceof TypeError ? "Couldn't reach the server. Check your connection and try again."
+      : err.message);
+  } finally {
+    clearTimeout(giveUp);
+    mergeInflight = null;
+    merge.go.disabled = false;
+    merge.input.readOnly = false;
+    merge.go.textContent = label;
+  }
+});
+
+function plural(n, one, many = `${one}s`) { return `${n} ${n === 1 ? one : many}`; }
+function showMergeReport(r) {
+  const left = state.items.filter((it) => it.category !== "confirmed").length;
+  const parts = [];
+  parts.push(r.answered.length ? `${plural(r.answered.length, "point")} answered in their words (${r.answered.join(", ")}).` : "Their reply didn't settle any point in their own words.");
+  if (r.vague.length) parts.push(`${r.vague.length} still vague.`);
+  if (r.rejected.length) parts.push(`${r.rejected.length} the AI thought were answered, but the words aren't in the reply, so they stay open.`);
+  if (r.added.length) parts.push(`New in the reply: ${r.added.join(", ")}.`);
+  parts.push(left ? `Your follow-up reply now asks only ${plural(left, "question")}.` : "Nothing left to ask.");
+  merge.reportText.textContent = parts.join(" ");
+  merge.report.hidden = false;
+  merge.undo.hidden = false;
+  toast(r.answered.length ? `Brief updated: ${plural(r.answered.length, "point")} confirmed` : "Brief updated");
+  merge.report.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
+}
+
+merge.undo.addEventListener("click", () => {
+  const prev = state.undo.pop();
+  if (!prev) return;
+  const undone = state.replies[state.replies.length - 1] || "";
+  Object.assign(state, { items: prev.items, replies: prev.replies, nextId: prev.nextId });
+  if (!studio.restore(prev.reply)) studio.start(guessTone(state.text));
+  merge.report.hidden = true;
+  merge.input.value = undone;
+  updateMergeCounter();
+  merge.details.open = true;
+  renderReview();
+  dirty = true;
+  persist();
+  toast("Update undone. Their reply is back in the box.");
+});
+
+// ---------- Improvement 2: screenshot input ----------
+const shot = {
+  btn: $("shot-btn"), input: $("shot-input"), note: $("shot-note"), text: $("shot-text"),
+  thumb: $("shot-thumb"), include: $("shot-include"), clear: $("shot-clear"), last: null,
+};
+shot.btn.addEventListener("click", () => shot.input.click());
+shot.input.addEventListener("change", () => {
+  const f = shot.input.files?.[0];
+  shot.input.value = ""; // choosing the same file again still works
+  if (f) readScreenshot(f);
+});
+// Paste an image straight into the message box, or drop it on the composer.
+els.input.addEventListener("paste", (e) => {
+  const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
+  if (f) { e.preventDefault(); readScreenshot(f); }
+});
+els.form.addEventListener("dragover", (e) => {
+  if ([...(e.dataTransfer?.items || [])].some((i) => i.kind === "file")) { e.preventDefault(); els.form.classList.add("dropping"); }
+});
+els.form.addEventListener("dragleave", (e) => { if (!els.form.contains(e.relatedTarget)) els.form.classList.remove("dropping"); });
+els.form.addEventListener("drop", (e) => {
+  els.form.classList.remove("dropping");
+  const f = [...(e.dataTransfer?.files || [])][0];
+  if (!f) return;
+  e.preventDefault();
+  readScreenshot(f);
+});
+
+async function readScreenshot(file) {
+  if (inflight) return;
+  const problem = checkFile(file);
+  if (problem) { showError(problem); return; }
+  if (!API) return showError("This copy of BriefReady isn't connected to its server (config.js has no API address).");
+  showError("");
+  show("loading");
+  $("cancel").focus();
+  els.loadingText.textContent = "Reading your screenshot…";
+  inflight = new AbortController();
+  const giveUp = setTimeout(() => inflight?.abort("timeout"), 70_000);
+  try {
+    const img = await prepareImage(file);
+    if (inflight.signal.aborted) throw new Error("cancelled");
+    els.loadingText.textContent = "Reading the messages in your screenshot…";
+    const send = () => fetch(`${API}/extract`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mimeType: img.mimeType, image: img.base64 }),
+      signal: inflight.signal,
+    });
+    let res = await send();
+    if (res.status === 503) {
+      els.loadingText.textContent = "Google's AI is busy. Trying again in a few seconds…";
+      await new Promise((r) => setTimeout(r, 4000));
+      res = await send();
+    }
+    let data = null;
+    try { data = await res.json(); } catch { /* handled below */ }
+    if (!res.ok || !data || data.error) throw new Error(data?.error?.message || `The server answered with an error (${res.status}). Try again.`);
+    const { text, mine, kept } = transcriptToText(data.messages);
+    if (!kept) {
+      throw new Error(data.note ? `No client messages found in that image. ${data.note}` : "No client messages found in that image. Try a screenshot that shows their messages.");
+    }
+    shot.last = { messages: data.messages, thumb: img.thumb, includeMine: false, note: data.note || "" };
+    setShotText(text.slice(0, MAX));
+    showShotNote(mine);
+    show("intake");
+    backBtn.hidden = !state.items.length;
+    els.input.focus({ preventScroll: true });
+    els.input.setSelectionRange(0, 0);
+    els.input.scrollTop = 0;
+    // Show the text and the "check it" note together, with Check this request in view.
+    els.form.scrollIntoView({ behavior: "auto", block: "start" });
+  } catch (err) {
+    show("intake");
+    backBtn.hidden = !state.items.length;
+    const reason = inflight?.signal.aborted ? inflight.signal.reason : null;
+    if (reason === "cancel") showError("");
+    else if (reason === "timeout") showError("Reading the screenshot is taking too long. Try again, or paste the text instead.");
+    else showError(err instanceof TypeError ? "Couldn't reach the server. Check your connection and try again." : err.message);
+  } finally {
+    clearTimeout(giveUp);
+    inflight = null;
+  }
+}
+
+function setShotText(text) {
+  els.input.value = text;
+  updateCounter();
+  document.querySelectorAll(".chip.loaded").forEach((c) => c.classList.remove("loaded"));
+  persistSoon();
+}
+
+function showShotNote(mine) {
+  const s = shot.last;
+  shot.thumb.hidden = !s.thumb;
+  if (s.thumb) shot.thumb.src = s.thumb;
+  const lines = ["Read from your screenshot. Check the words match before you press Check: every quote is checked against this text."];
+  if (mine && !s.includeMine) lines.push(`Left out ${plural(mine, "message")} you sent, so only the client's words count.`);
+  if (s.note) lines.push(s.note);
+  shot.text.textContent = lines.join(" ");
+  shot.include.hidden = !mine;
+  shot.include.textContent = s.includeMine ? "Leave out my messages" : "Include my messages too";
+  shot.note.hidden = false;
+  els.input.classList.add("from-shot");
+}
+shot.include.addEventListener("click", () => {
+  if (!shot.last) return;
+  shot.last.includeMine = !shot.last.includeMine;
+  const { text, mine } = transcriptToText(shot.last.messages, { includeMine: shot.last.includeMine });
+  setShotText(text.slice(0, MAX));
+  showShotNote(mine);
+});
+shot.clear.addEventListener("click", () => {
+  shot.last = null;
+  shot.note.hidden = true;
+  els.input.classList.remove("from-shot");
+  setShotText("");
+  els.input.focus();
+});
+// Typing a new message (or loading a sample) means the screenshot note no longer applies once the box is empty.
+els.input.addEventListener("input", () => { if (!els.input.value.trim()) { shot.note.hidden = true; els.input.classList.remove("from-shot"); } });
+document.querySelectorAll("[data-sample]").forEach((b) => b.addEventListener("click", () => { shot.last = null; shot.note.hidden = true; els.input.classList.remove("from-shot"); }));
+
+// ---------- start fresh / restore ----------
+$("start-fresh").addEventListener("click", async () => {
+  const ok = await confirmDialog({
+    title: "Start fresh?",
+    body: "This deletes the brief, the client's replies and your reply from this browser. Copy anything you still need first.",
+    ok: "Delete and start fresh",
+  });
+  if (!ok) return;
+  store.clear();
+  Object.assign(state, { text: "", summary: "", items: [], filter: "all", replies: [], undo: [], sample: "", scopeMeta: null, edited: false });
+  els.input.value = "";
+  updateCounter();
+  resetMergeUi();
+  shot.note.hidden = true;
+  go("intake");
+  toast("Started fresh. Nothing is saved now.");
+});
+
+function restore() {
+  const saved = store.load();
+  if (!saved) return;
+  if (typeof saved.draft === "string") { els.input.value = saved.draft.slice(0, 20000); updateCounter(); }
+  if (typeof saved.mergeDraft === "string") { merge.input.value = saved.mergeDraft.slice(0, 3500); updateMergeCounter(); }
+  if (!saved.items?.length || typeof saved.text !== "string") return;
+  // Re-check every point on the way in: a saved Confirmed must still quote the saved text.
+  const sources = [saved.text, ...(Array.isArray(saved.replies) ? saved.replies.filter((r) => typeof r === "string") : [])];
+  state.text = saved.text;
+  state.summary = typeof saved.summary === "string" ? saved.summary : "";
+  state.replies = sources.slice(1);
+  let next = Number.isInteger(saved.nextId) ? saved.nextId : 1;
+  state.items = saved.items.filter((it) => it && typeof it === "object" && CATEGORIES.includes(it.category)).slice(0, 80).map((it) => {
+    const id = Number.isInteger(it.id) ? it.id : next++;
+    const round = Number.isInteger(it.round) && it.round >= 0 && it.round < sources.length ? it.round : 0;
+    const quoteOk = !it.quote || Boolean(locateQuote(it.quote, sources[round]));
+    const clean = {
+      id, category: it.category, priority: ["blocker", "scope_risk", "nice_to_have"].includes(it.priority) ? it.priority : "scope_risk",
+      label: String(it.label ?? "").slice(0, 60), detail: String(it.detail ?? "").slice(0, 300), quote: quoteOk ? String(it.quote ?? "").slice(0, 300) : "",
+      question: String(it.question ?? "").slice(0, 300), downgraded: Boolean(it.downgraded), answered: Boolean(it.answered), round,
+      mergeNote: String(it.mergeNote ?? "").slice(0, 300), added: Boolean(it.added),
+    };
+    if (it.before && typeof it.before === "object") clean.before = it.before;
+    if (clean.category === "confirmed" && !clean.answered && !quoteOk) { clean.category = "unclear"; clean.downgraded = true; }
+    return clean;
+  });
+  state.nextId = Math.max(next, ...state.items.map((it) => it.id + 1));
+  if (!state.items.length) return;
+  state.edited = Boolean(saved.edited);
+  state.sample = typeof saved.sample === "string" && SAMPLES[saved.sample] ? saved.sample : "";
+  state.scopeMeta = saved.scopeMeta && typeof saved.scopeMeta === "object" ? saved.scopeMeta : null;
+  if (!studio.restore(saved.reply)) studio.start(guessTone(state.text));
+  const view = ["review", "scope"].includes(saved.view) ? saved.view : "intake";
+  go(view, { push: false, focus: false });
+  history.replaceState({ view: state.view }, "", HASH[state.view] || location.pathname + location.search);
+  toast("Restored your brief from this browser");
+}
+restore();

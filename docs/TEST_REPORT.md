@@ -1,17 +1,51 @@
 # Test report
 
-Last run on 8 Dec 2026, Node 22, Linux, Chromium via Playwright.
+## Round 3 summary (December 2026, Node 22, Linux, Chromium via Playwright)
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit (all) | `npm test` | 61 passed, 0 failed |
+| Unit (all) | `npm test` | **88 passed, 0 failed** |
 | Unit: brief logic and tones | `tests/brief.test.js` | 24 passed |
 | Unit: reply editor state | `tests/editor.test.js` | 13 passed |
-| Unit: API handler | `tests/worker.test.js` | 22 passed (incl. the overall AI time budget) |
+| Unit: API handler | `tests/worker.test.js` | 22 passed |
 | Unit: Vercel adapter | `tests/vercel.test.js` | 2 passed |
-| Browser | `npm run test:e2e` (`tests/e2e/flow.test.js`) | 8 passed, 0 failed |
+| Unit: Round 3 (merge, screenshot, scope, saving) | `tests/round3.test.js` | 27 passed |
+| Browser (all) | `npm run test:e2e` | **17 passed, 0 failed** |
+| Browser: Round 2 flows | `tests/e2e/flow.test.js` | 8 passed |
+| Browser: Round 3 journeys | `tests/e2e/round3.test.js` | 9 passed |
 
-Automated tests replace Gemini with a fixture. Live checks against the deployed site and the real Gemini API are recorded at the end. They were run on 7 Dec, before the reply editor, Mark as answered and the stricter quote check (8 Dec); those are covered by the automated tests only, and the final deploy still needs a hand check on the live site.
+Automated tests replace Gemini with fixtures (`tests/fixtures/samples.js`), so they are repeatable and run without a key. Live checks against the real Gemini API are recorded at the end of this page.
+
+### Round 3 journeys tested in a real browser
+
+| Journey | What the test does and checks |
+|---|---|
+| Poster: request → reply merge → scope (desktop) | Scope button locked with "3 to go" and explains when pressed; sample answer merged; 4 points confirmed with the reply's words highlighted in a second bubble and linked to their points; the AI's invented quote ("black and green") is refused and the point stays open with the reason; a new requirement is added; the reply becomes "Just 2 more things"; scope pre-fills delivery and revisions; copy for WhatsApp, WhatsApp and email links; Download PDF calls print with the client's name as the file name; the print layout shows only the sheet; **refresh** restores the scope form; **browser Back** returns to the merged brief. No console errors. |
+| Undo a merge | Undo restores the brief, removes the reply bubble, puts the reply back in the box and restores the first reply; merging again works; the reply box hides when nothing is open. |
+| Hinglish website, two rounds | Vague "2 weeks mein ho jaye toh best" stays Unclear and still a Blocker; follow-up reply in Hinglish; Mark as answered on it unlocks the scope. |
+| Merge errors | Empty reply → plain message; busy AI (503) → plain message and the reply kept; double click + Ctrl+Enter during a slow request → exactly one request. |
+| Screenshot | A real PNG is uploaded; the client's messages fill the box, the freelancer's own message is left out and counted, Include/Leave out toggles work, a thumbnail shows; the text is edited and checked, and the brief is built from the edited text. |
+| Screenshot errors | PDF refused by type; a corrupt PNG → "couldn't be opened"; an image with no chat → "No client messages found" with Gemini's reason; the page stays usable. |
+| Refresh and repeat actions | Half-typed text survives a refresh; double click on Check → one request; an edited question survives a refresh and is in the reply; Start fresh asks, clears the page and the browser storage, and a refresh stays empty. |
+| Tampered saved data | A saved "Confirmed" point whose quote isn't in the saved text comes back as Unclear; junk points are dropped; an `<img onerror>` summary is shown as text; broken JSON is ignored. |
+| Phone (Pixel 7) | Request → merge → scope → back on a phone, no sideways scrolling, no console errors. |
+
+### Round 3 unit tests
+
+- **Merge rules (`applyMerge`)**: answers confirmed only with words from the reply (not the first message); numbers must be in the quote; vague answers stay open with their priority; unknown ids, missing updates and hostile "extra" points never confirm anything; the input brief is never changed (so Undo is exact); every sample fixture passes the same checks as the real prompt requires.
+- **Merge API**: input validation (empty, too long, no points, wrong types), only ids that were sent come back, one update per id, Gemini failures mapped to the same plain errors; forged markers removed from message, reply and points.
+- **Screenshot API**: image passed to Gemini as `inlineData`; wrong type, empty, oversized and non-base64 images refused before calling Gemini; output bounded; transcription prompt treats the image as data.
+- **Screenshot text**: own messages left out unless asked; file checks (type, HEIC by name, 12 MB, empty); resize keeps the shape inside 1,200 × 2,000.
+- **Scope**: locked while Blockers are open or nothing is confirmed; deliverables carry the client's words and where they came from; open points listed as still to agree; delivery never taken from a "Deliverable" or "Event dates" point; zero revisions and blank fields; WhatsApp text.
+- **Follow-up replies** in all three tones; copied brief says "client replied".
+- **Saving**: round trip, broken JSON, wrong shapes, expiry after 7 days, storage that throws (full or blocked) never breaks the page.
+
+### Bugs the Round 3 testing found and fixed
+- Reloading the page (or closing an idle second tab) saved that page's empty state over the saved brief. Now only a page that changed something saves.
+- The scope's delivery date was pre-filled from the "Deliverable" point. Delivery now only comes from deadline-like points.
+- The local test server shared one IP across all tests, so later tests hit the rate limit. The limit is tested on its own and switched off for the browser tests.
+
+## Round 2 tests (8 Dec 2026)
 
 ## What is covered
 

@@ -1,16 +1,13 @@
-# Project status (8 Dec 2026)
+# Project status (Round 3, December 2026)
 
 | Area | Status |
 |---|---|
-| Frontend: paste, samples, review, highlights, editable cards, priorities, add/remove, copy brief | Done, browser-tested |
-| Reply studio: edit, undo/redo, revert to original, preview, tone, copy, send to WhatsApp/email | Done, unit- and browser-tested |
-| Mark a point as answered and reopen it; go back to the message without losing the brief | Done, unit- and browser-tested |
-| Dark and light themes, phone layout | Done, browser-tested |
-| API: validation, rate limit, Gemini call with schema, fallback models within a time budget, error mapping, no logging of text | Done, unit-tested |
-| Quote verification and safe downgrade | Done, unit- and browser-tested |
-| Prompt-injection defences | Done, tested with a fixture model and live |
-| Deploy to Vercel with Gemini key | Done: https://briefready-rouge.vercel.app |
-| Live test against Gemini | Done for the first version (see `TEST_REPORT.md`). Later changes are covered by unit and browser tests with a fixture model; the live site should be re-checked by hand after the final deploy |
-| User sessions with 4 to 5 freelancers | Not started |
-| Updated PDF | Done (Round 2 report + Round 1 plan, shared on Drive) |
-| Submission on Lufolio and form | Team leader |
+| Paste a request, samples, brief with Confirmed / Unclear / Missing, quote check, editable points, priorities | Done, unit- and browser-tested |
+| Reply studio: edit, undo/redo, revert, preview, tones, copy, send | Done, unit- and browser-tested |
+| **Improvement 1: client reply merge** (API route, browser quote check against the reply, follow-up reply, undo, sample replies) | Done, unit- and browser-tested |
+| **Improvement 2: screenshot input** (upload, paste, drop; resize; Gemini transcription; correct before checking) | Done, unit- and browser-tested |
+| **Improvement 3: scope of work** (gate on Blockers, one-page sheet, PDF via Save as PDF, WhatsApp text, send links) | Done, unit- and browser-tested |
+| Saving in the browser, restore after refresh, Back button, single-flight requests, Start fresh | Done, browser-tested |
+| Local run without a key (`npm run dev:mock`) and with a key (`npm run dev`) | Done |
+| Live checks of the new routes against real Gemini | See [TEST_REPORT.md](TEST_REPORT.md) |
+| Sessions with real freelancers | Not done (first item on the roadmap) |

@@ -13,9 +13,9 @@ function envFromProcess() {
   };
 }
 
-async function run(request) {
+export async function forward(request, path) {
   const url = new URL(request.url);
-  url.pathname = "/analyze";
+  url.pathname = path;
   const headers = new Headers(request.headers);
   // x-real-ip is set by Vercel's edge and can't be forged by the client.
   // Without it, use the last hop of x-forwarded-for (added by the nearest proxy), never the first, which a client can write.
@@ -32,6 +32,7 @@ async function run(request) {
 // Room for the 55 s model budget in worker/src/index.js.
 export const maxDuration = 60;
 
+const run = (request) => forward(request, "/analyze");
 export const POST = run;
 export const OPTIONS = run;
 export const GET = run;

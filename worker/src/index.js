@@ -1,8 +1,10 @@
 // BriefReady API: a Cloudflare Worker that is the only place the Gemini key lives.
 // POST /analyze  { "text": "<client message>" }  ->  { "summary": "...", "items": [...] }
+// POST /merge    { "original", "reply", "points": [{id,label,question}] }  ->  { "updates": [...], "extra": [...] }
+// POST /extract  { "mimeType", "image": "<base64>" }  ->  { "messages": [{from,text}], "note" }
 // Nothing is stored. The message text is never logged.
 
-import { buildGeminiRequest } from "./prompt.js";
+import { buildGeminiRequest, buildMergeRequest, buildExtractRequest } from "./prompt.js";
 
 export const MAX_CHARS = 6000;
 export const MIN_CHARS = 10;
@@ -120,7 +122,12 @@ export function modelChain(env) {
   return [...new Set([primary, ...fallbacks])];
 }
 
-export async function callGemini(text, env, fetchImpl = fetch) {
+export function callGemini(text, env, fetchImpl = fetch) {
+  return runGemini(buildGeminiRequest(text), shapeResult, env, fetchImpl);
+}
+
+// Shared by all three routes: the same models, fallbacks, time budget and errors.
+export async function runGemini(body, shape, env, fetchImpl = fetch) {
   const models = modelChain(env);
   const budget = env.TOTAL_BUDGET_MS ?? TOTAL_BUDGET_MS;
   const started = Date.now();
@@ -129,7 +136,7 @@ export async function callGemini(text, env, fetchImpl = fetch) {
     const left = budget - (Date.now() - started);
     if (i > 0 && left < 3000) break; // not enough time left for another model
     try {
-      return await callGeminiModel(models[i], text, env, fetchImpl, Math.min(GEMINI_TIMEOUT_MS, Math.max(left, 3000)));
+      return await callGeminiModel(models[i], body, shape, env, fetchImpl, Math.min(GEMINI_TIMEOUT_MS, Math.max(left, 3000)));
     } catch (e) {
       lastErr = e;
       if (!["busy", "timeout", "network"].includes(e.kind)) throw e;
@@ -139,7 +146,7 @@ export async function callGemini(text, env, fetchImpl = fetch) {
   throw lastErr;
 }
 
-async function callGeminiModel(model, text, env, fetchImpl, timeoutMs = GEMINI_TIMEOUT_MS) {
+async function callGeminiModel(model, body, shape, env, fetchImpl, timeoutMs = GEMINI_TIMEOUT_MS) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -148,7 +155,7 @@ async function callGeminiModel(model, text, env, fetchImpl, timeoutMs = GEMINI_T
     res = await fetchImpl(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-      body: JSON.stringify(buildGeminiRequest(text)),
+      body: JSON.stringify(body),
       signal: ctrl.signal,
     });
   } catch (e) {
@@ -175,14 +182,116 @@ async function callGeminiModel(model, text, env, fetchImpl, timeoutMs = GEMINI_T
     err.kind = data?.promptFeedback?.blockReason || cand?.finishReason === "SAFETY" ? "blocked" : "empty";
     throw err;
   }
+  let parsed;
   try {
-    return shapeResult(JSON.parse(raw));
+    parsed = JSON.parse(raw);
   } catch {
     const err = new Error("bad json");
     err.kind = "bad_output";
     throw err;
   }
+  return shape(parsed);
 }
+
+// ---------- merge (Improvement 1) ----------
+export const MAX_REPLY_CHARS = 3000;
+const MAX_POINTS = 40;
+const MERGE_STATUSES = ["answered", "vague", "open"];
+const PRIORITIES = ["blocker", "scope_risk", "nice_to_have"];
+
+// Keep only updates for ids we sent, one each, with bounded sizes.
+export function shapeMerge(parsed, ids = null) {
+  const seen = new Set();
+  const updates = [];
+  for (const u of Array.isArray(parsed?.updates) ? parsed.updates.slice(0, MAX_POINTS * 2) : []) {
+    if (!u || typeof u !== "object") continue;
+    const id = str(u.id, 40);
+    if (!id || seen.has(id) || (ids && !ids.has(id))) continue;
+    seen.add(id);
+    updates.push({
+      id,
+      status: MERGE_STATUSES.includes(u.status) ? u.status : "open",
+      quote: str(u.quote, 400),
+      detail: str(u.detail, 400),
+      question: str(u.question, 400),
+    });
+  }
+  const extra = (Array.isArray(parsed?.extra) ? parsed.extra.slice(0, 10) : [])
+    .filter((x) => x && typeof x === "object")
+    .map((x) => ({
+      label: str(x.label, 80),
+      detail: str(x.detail, 400),
+      quote: str(x.quote, 400),
+      priority: PRIORITIES.includes(x.priority) ? x.priority : "scope_risk",
+    }));
+  return { updates, extra };
+}
+
+// ---------- extract (Improvement 2) ----------
+export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+export const MAX_IMAGE_B64 = 4_000_000; // about 3 MB of image; the page shrinks screenshots well below this
+const SPEAKERS = ["client", "me", "unknown"];
+
+export function shapeExtract(parsed) {
+  const messages = (Array.isArray(parsed?.messages) ? parsed.messages.slice(0, 80) : [])
+    .filter((m) => m && typeof m === "object" && typeof m.text === "string" && m.text.trim())
+    .map((m) => ({ from: SPEAKERS.includes(m.from) ? m.from : "unknown", text: str(m.text.trim(), 2000) }));
+  return { messages, note: str(parsed?.note, 300) };
+}
+
+const cleanText = (v) => (typeof v === "string" ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim() : null);
+
+const ERRORS = {
+  timeout: ["timeout", "The AI took too long to answer. Please try again.", 504],
+  busy: ["busy", "The AI service is busy right now. Please try again in a minute.", 503],
+  blocked: ["blocked", "The AI refused to process this. Try removing unrelated content.", 422],
+  bad_output: ["bad_output", "The AI returned an answer we could not read. Please try again.", 502],
+  empty: ["bad_output", "The AI returned an empty answer. Please try again.", 502],
+};
+
+async function handleAnalyze(body, request, env, fetchImpl) {
+  const text = cleanText(body?.text);
+  if (text === null) return error("bad_request", "The field \"text\" must be a string.", 400, request, env);
+  if (text.length < MIN_CHARS) return error("too_short", "Please paste the client's full message (at least a few words).", 400, request, env);
+  if (text.length > MAX_CHARS) return error("too_long", `Please paste at most ${MAX_CHARS} characters. This one has ${text.length}.`, 413, request, env);
+  const result = await callGemini(text, env, fetchImpl);
+  if (!result.items.length) return error("bad_output", "The AI returned no points for this message. Please try again.", 502, request, env);
+  return json(result, 200, request, env);
+}
+
+async function handleMerge(body, request, env, fetchImpl) {
+  const original = cleanText(body?.original);
+  const reply = cleanText(body?.reply);
+  if (original === null || reply === null || !Array.isArray(body?.points)) {
+    return error("bad_request", "Send JSON like {\"original\": \"...\", \"reply\": \"...\", \"points\": [...]}.", 400, request, env);
+  }
+  if (original.length < MIN_CHARS || original.length > MAX_CHARS) return error("bad_request", "The first message is missing or too long.", 400, request, env);
+  if (reply.length < 2) return error("too_short", "Paste what the client answered first.", 400, request, env);
+  if (reply.length > MAX_REPLY_CHARS) return error("too_long", `Please paste at most ${MAX_REPLY_CHARS} characters of the client's reply. This one has ${reply.length}.`, 413, request, env);
+  const points = body.points.slice(0, MAX_POINTS)
+    .filter((p) => p && typeof p === "object" && (typeof p.id === "string" || typeof p.id === "number"))
+    .map((p) => ({ id: String(p.id).slice(0, 40), label: str(p.label, 80), question: str(p.question, 400) }));
+  if (!points.length) return error("nothing_open", "There are no open points to update.", 400, request, env);
+  const result = await runGemini(buildMergeRequest(original, reply, points), (x) => shapeMerge(x, new Set(points.map((p) => p.id))), env, fetchImpl);
+  return json(result, 200, request, env);
+}
+
+async function handleExtract(body, request, env, fetchImpl) {
+  const mimeType = typeof body?.mimeType === "string" ? body.mimeType.toLowerCase() : "";
+  const data = typeof body?.image === "string" ? body.image : "";
+  if (!IMAGE_TYPES.includes(mimeType)) return error("bad_image", "Upload a PNG, JPEG or WebP screenshot.", 415, request, env);
+  if (!data) return error("bad_image", "No image was received. Try choosing it again.", 400, request, env);
+  if (data.length > MAX_IMAGE_B64) return error("too_large", "That image is too large. Crop it to the messages and try again.", 413, request, env);
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return error("bad_image", "That file could not be read as an image.", 400, request, env);
+  const result = await runGemini(buildExtractRequest(mimeType, data), shapeExtract, env, fetchImpl);
+  return json(result, 200, request, env);
+}
+
+const ROUTES = {
+  "/analyze": { run: handleAnalyze, maxBytes: MAX_CHARS * 4 + 1000 },
+  "/merge": { run: handleMerge, maxBytes: 120_000 },
+  "/extract": { run: handleExtract, maxBytes: MAX_IMAGE_B64 + 2000 },
+};
 
 export default {
   async fetch(request, env, ctx, fetchImpl = fetch) {
@@ -194,7 +303,8 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       return json({ ok: true, model: env.GEMINI_MODEL || DEFAULT_MODEL, fallbacks: modelChain(env).slice(1), keyConfigured: Boolean(env.GEMINI_API_KEY) }, 200, request, env);
     }
-    if (url.pathname !== "/analyze") return error("not_found", "Not found.", 404, request, env);
+    const route = ROUTES[url.pathname];
+    if (!route) return error("not_found", "Not found.", 404, request, env);
     if (request.method !== "POST") return error("method", "Use POST.", 405, request, env);
 
     if (!originAllowed(request, env)) {
@@ -214,8 +324,10 @@ export default {
     }
 
     const len = Number(request.headers.get("Content-Length") || 0);
-    if (len > MAX_CHARS * 4 + 1000) {
-      return error("too_long", `Please paste at most ${MAX_CHARS} characters.`, 413, request, env);
+    if (len > route.maxBytes) {
+      return url.pathname === "/extract"
+        ? error("too_large", "That image is too large. Crop it to the messages and try again.", 413, request, env)
+        : error("too_long", `Please paste at most ${MAX_CHARS} characters.`, 413, request, env);
     }
 
     let body;
@@ -224,28 +336,12 @@ export default {
     } catch {
       return error("bad_request", "Send JSON like {\"text\": \"...\"}.", 400, request, env);
     }
-    // Drop control characters (keep tabs and line breaks).
-    const text = typeof body?.text === "string" ? body.text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim() : null;
-    if (text === null) return error("bad_request", "The field \"text\" must be a string.", 400, request, env);
-    if (text.length < MIN_CHARS) return error("too_short", "Please paste the client's full message (at least a few words).", 400, request, env);
-    if (text.length > MAX_CHARS) return error("too_long", `Please paste at most ${MAX_CHARS} characters. This one has ${text.length}.`, 413, request, env);
 
     try {
-      const result = await callGemini(text, env, fetchImpl);
-      if (!result.items.length) {
-        return error("bad_output", "The AI returned no points for this message. Please try again.", 502, request, env);
-      }
-      return json(result, 200, request, env);
+      return await route.run(body, request, env, fetchImpl);
     } catch (e) {
-      const map = {
-        timeout: ["timeout", "The AI took too long to answer. Please try again.", 504],
-        busy: ["busy", "The AI service is busy right now. Please try again in a minute.", 503],
-        blocked: ["blocked", "The AI refused to process this message. Try removing unrelated content.", 422],
-        bad_output: ["bad_output", "The AI returned an answer we could not read. Please try again.", 502],
-        empty: ["bad_output", "The AI returned an empty answer. Please try again.", 502],
-      };
-      const [code, msg, status] = map[e.kind] || ["upstream", "Could not reach the AI service. Please try again.", 502];
-      console.log(JSON.stringify({ event: "analyze_failed", kind: e.kind || "unknown", chars: text.length }));
+      const [code, msg, status] = ERRORS[e.kind] || ["upstream", "Could not reach the AI service. Please try again.", 502];
+      console.log(JSON.stringify({ event: `${url.pathname.slice(1)}_failed`, kind: e.kind || "unknown" }));
       return error(code, msg, status, request, env);
     }
   },

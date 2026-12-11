@@ -39,6 +39,11 @@
       <div class="intake-main">
       <h1 id="intake-title">Find out what your client didn't&nbsp;say.</h1>
       <p class="lede">Paste the request as they sent it. BriefReady marks every phrase they actually committed to, flags the vague ones, and lists the decisions nobody mentioned, so you can ask before you quote.</p>
+      <ol class="steps" aria-label="How it works">
+        <li><b>1</b><span>Paste the client's message, or a screenshot of the chat</span></li>
+        <li><b>2</b><span>Send them the questions BriefReady writes</span></li>
+        <li><b>3</b><span>Paste their answers, then make a scope of work to agree on</span></li>
+      </ol>
 
       <form id="form" class="composer" novalidate>
         <div class="thread" aria-hidden="true">
@@ -48,6 +53,22 @@
         <div class="bubble bubble-in composer-bubble">
           <textarea id="input" name="text" rows="6" spellcheck="false" aria-describedby="counter"
             placeholder="Paste their message here, e.g. “Make a presentation in 10 slides on the topic computers”"></textarea>
+        </div>
+
+        <div class="shot-row">
+          <button id="shot-btn" type="button" class="btn btn-quiet shot-btn">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="2.5" width="10" height="15" rx="2.2"/><path d="M8 5.5h4M7.8 9h4.4M7.8 11.6h3"/></svg>
+            Use a chat screenshot
+          </button>
+          <input id="shot-input" type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif" hidden>
+          <span class="shot-hint">WhatsApp, Instagram or any chat. You can also paste or drop an image here.</span>
+        </div>
+        <div id="shot-note" class="shot-note" hidden role="status">
+          <img id="shot-thumb" alt="Your screenshot" width="44" height="80">
+          <div>
+            <p id="shot-text"></p>
+            <p class="shot-actions"><button id="shot-include" type="button" class="link-btn" hidden></button><button id="shot-clear" type="button" class="link-btn">Remove screenshot text</button></p>
+          </div>
         </div>
 
         <div class="quick" role="group" aria-label="Load an example request">
@@ -66,7 +87,7 @@
           </button>
         </div>
         <p id="form-error" class="form-error" role="alert" hidden></p>
-        <p class="privacy">Sent to Google Gemini through our server to be read. Not stored anywhere, not logged. Remove client names and phone numbers first if you can.</p>
+        <p class="privacy">Sent to Google Gemini through our server to be read, including screenshots. Not stored on any server, not logged. Your work is saved only in this browser, so a refresh doesn't lose it; Start fresh deletes it. Remove client names and phone numbers first if you can.</p>
       </form>
       </div>
 
@@ -103,6 +124,11 @@
     <section id="review" class="review wrap" hidden aria-labelledby="review-title">
       <div class="review-top">
         <div class="review-head">
+          <ol id="journey" class="journey" aria-label="Where you are">
+            <li data-step="brief"><span class="j-dot" aria-hidden="true"></span>Brief and questions</li>
+            <li data-step="answers"><span class="j-dot" aria-hidden="true"></span><span class="j-text">Their answers</span></li>
+            <li data-step="scope"><span class="j-dot" aria-hidden="true"></span>Scope of work</li>
+          </ol>
           <h2 id="review-title" tabindex="-1">Your draft brief</h2>
           <p id="summary" class="summary"></p>
         </div>
@@ -110,6 +136,10 @@
           <div id="meter" class="meter" role="img"></div>
           <p id="counts" class="counts"></p>
           <p id="readiness-text" class="readiness-text"></p>
+          <div class="scope-cta">
+            <button id="make-scope" type="button" class="btn btn-go">Make scope of work</button>
+            <p id="scope-gate" class="scope-gate"></p>
+          </div>
         </div>
       </div>
 
@@ -123,6 +153,7 @@
             <span class="gaps-label">Not mentioned at all</span>
             <div id="gap-list" class="gap-list"></div>
           </div>
+          <div id="replies" class="replies"></div>
           </div>
           <div class="convo-out">
           <section id="studio" class="studio" aria-labelledby="studio-title" data-mode="edit">
@@ -212,6 +243,28 @@
 
         <!-- Brief column -->
         <div class="brief" aria-label="Brief points">
+          <div id="merge-report" class="merge-report" hidden role="status">
+            <p id="merge-report-text"></p>
+            <button id="merge-undo" type="button" class="link-btn">Undo this update</button>
+          </div>
+
+          <details id="merge" class="merge">
+            <summary><span class="merge-title">Client answered? Paste their reply</span><span class="merge-sub">Only points their own words answer turn Confirmed.</span></summary>
+            <form id="merge-form" class="merge-form" novalidate>
+              <div class="thread"><span class="who">Client's reply</span></div>
+              <label for="merge-input" class="sr-only">The client's reply to your questions</label>
+              <div class="bubble bubble-in composer-bubble">
+                <textarea id="merge-input" rows="4" maxlength="3500" aria-describedby="merge-counter" placeholder="Paste what they answered, e.g. “Need it by Friday, 2 revisions is fine”"></textarea>
+              </div>
+              <div class="merge-row">
+                <span id="merge-counter" class="counter" aria-live="polite">0 / 3000</span>
+                <button id="merge-sample" type="button" class="chip" hidden>Try a sample answer</button>
+                <button id="merge-go" type="submit" class="btn btn-go">Update the brief</button>
+              </div>
+              <p id="merge-error" class="form-error" role="alert" hidden></p>
+            </form>
+          </details>
+
           <div class="toolbar">
             <div class="tabs" role="tablist" aria-label="Show points">
               <button role="tab" id="tab-all" aria-controls="groups" class="tab" data-filter="all" aria-selected="true">All <span class="n" data-count="all"></span></button>
@@ -227,8 +280,36 @@
           <div class="brief-foot">
             <button id="add-point" type="button" class="btn btn-quiet">Add a point the AI missed</button>
             <button id="start-over" type="button" class="btn btn-quiet">Check another request</button>
+            <button id="start-fresh" type="button" class="btn btn-quiet btn-fresh">Start fresh</button>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Scope of work -->
+    <section id="scope" class="scope wrap" hidden aria-labelledby="scope-title">
+      <div class="scope-head">
+        <button id="scope-back" type="button" class="btn btn-quiet">← Back to the brief</button>
+        <h2 id="scope-title" tabindex="-1">Scope of work</h2>
+        <p class="summary">One page you and the client agree on before work starts. Fill in the blanks, then download it or send it.</p>
+      </div>
+      <div class="scope-grid">
+        <form id="scope-form" class="scope-form" novalidate>
+          <label>Your name<input id="sf-freelancer" type="text" maxlength="80" autocomplete="name" placeholder="e.g. Riya Sharma"></label>
+          <label>Client's name<input id="sf-client" type="text" maxlength="80" placeholder="e.g. Chai Adda"></label>
+          <label>Price<input id="sf-price" type="text" maxlength="80" placeholder="e.g. ₹4,000, half in advance"></label>
+          <label>Delivery<input id="sf-delivery" type="text" maxlength="160" placeholder="e.g. First draft by 20 Dec"></label>
+          <label>Revisions included<input id="sf-revisions" type="number" min="0" max="20" inputmode="numeric"></label>
+          <label class="wide">Not included <small>(one per line)</small><textarea id="sf-not" rows="5" maxlength="1200"></textarea></label>
+          <div class="scope-actions">
+            <button id="scope-pdf" type="button" class="btn btn-go">Download PDF</button>
+            <button id="scope-copy" type="button" class="btn btn-quiet">Copy for WhatsApp</button>
+            <a id="scope-wa" class="btn btn-quiet" href="#" target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>
+            <a id="scope-mail" class="btn btn-quiet" href="#">Email</a>
+          </div>
+          <p class="scope-tip">Download PDF opens your browser's print window: choose “Save as PDF”.</p>
+        </form>
+        <article id="scope-doc" class="scope-doc" aria-label="Scope of work preview"></article>
       </div>
     </section>
 

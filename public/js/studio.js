@@ -12,7 +12,7 @@ const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").match
  * buildReply(tone) returns the reply written from the current points.
  * hasUnsavedPoints() tells whether the person changed the points (for the leave warning).
  */
-export function createStudio({ buildReply, hasUnsavedPoints = () => false }) {
+export function createStudio({ buildReply, hasUnsavedPoints = () => false, onChange = () => {} }) {
   const ed = {
     studio: $("studio"), editor: $("reply-editor"), preview: $("reply-preview"), text: $("reply-text"),
     status: $("reply-status"), meta: $("reply-meta"), words: $("word-count"), chars: $("char-count"),
@@ -269,14 +269,36 @@ export function createStudio({ buildReply, hasUnsavedPoints = () => false }) {
     });
   }
 
-  // Don't lose a hand-edited reply by closing or reloading the tab by mistake.
+  // The work is normally saved in this browser (store.js). If saving failed, warn before leaving.
   window.addEventListener("beforeunload", (e) => {
-    if (s.draft?.handEdited || hasUnsavedPoints()) { e.preventDefault(); e.returnValue = ""; }
+    if (hasUnsavedPoints()) { e.preventDefault(); e.returnValue = ""; } // only when the work could not be saved in this browser
   });
   window.addEventListener("resize", () => { if (s.mode === "edit" && s.draft) sizeEditor(); });
 
+  /** What to keep across a reload: the original stays the original, typing stays typing. */
+  function snapshot() {
+    const d = s.draft;
+    return d ? { tone: s.tone, original: d.original, value: d.value, handEdited: d.handEdited, pointsChanged: s.pointsChanged } : null;
+  }
+  function restore(snap) {
+    if (!snap || typeof snap.original !== "string") return false;
+    s.tone = TONES[snap.tone] ? snap.tone : "friendly";
+    s.draft = new ReplyDraft(snap.original);
+    if (typeof snap.value === "string" && snap.value !== snap.original) {
+      s.draft.edit(snap.value, { source: snap.handEdited ? "user" : "points" });
+    }
+    s.pointsChanged = Boolean(snap.pointsChanged);
+    closeMenu();
+    setMode("edit", { animate: false });
+    return true;
+  }
+  ed.editor.addEventListener("input", () => onChange());
+  ed.tone.addEventListener("change", () => setTimeout(onChange, 0));
+
   return {
     start,
+    snapshot,
+    restore,
     refresh,
     get handEdited() { return Boolean(s.draft?.handEdited); },
   };

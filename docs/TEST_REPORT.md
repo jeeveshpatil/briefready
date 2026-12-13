@@ -4,15 +4,15 @@
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit (all) | `npm test` | **92 passed, 0 failed** |
+| Unit (all) | `npm test` | **94 passed, 0 failed** |
 | Unit: brief logic and tones | `tests/brief.test.js` | 24 passed |
 | Unit: reply editor state | `tests/editor.test.js` | 13 passed |
 | Unit: API handler | `tests/worker.test.js` | 24 passed |
 | Unit: Vercel adapter | `tests/vercel.test.js` | 2 passed |
-| Unit: Round 3 (merge, screenshot, scope, saving) | `tests/round3.test.js` | 29 passed |
-| Browser (all) | `npm run test:e2e` | **17 passed, 0 failed** |
+| Unit: Round 3 (merge, screenshot, scope, saving) | `tests/round3.test.js` | 31 passed |
+| Browser (all) | `npm run test:e2e` | **18 passed, 0 failed** |
 | Browser: Round 2 flows | `tests/e2e/flow.test.js` | 8 passed |
-| Browser: Round 3 journeys | `tests/e2e/round3.test.js` | 9 passed |
+| Browser: Round 3 journeys | `tests/e2e/round3.test.js` | 10 passed |
 
 Automated tests replace Gemini with fixtures (`tests/fixtures/samples.js`), so they are repeatable and run without a key. Live checks against the real Gemini API are recorded at the end of this page.
 
@@ -20,9 +20,10 @@ Automated tests replace Gemini with fixtures (`tests/fixtures/samples.js`), so t
 
 | Journey | What the test does and checks |
 |---|---|
-| Poster: request → reply merge → scope (desktop) | Scope button locked with "3 to go" and explains when pressed; sample answer merged; 4 points confirmed with the reply's words highlighted in a second bubble and linked to their points; the AI's invented quote ("black and green") is refused and the point stays open with the reason; a new requirement is added; the reply becomes "Just 2 more things"; scope opens with Back to the brief in view; scope pre-fills delivery, revisions and price (from the confirmed budget); the budget, deadline and the client's own task (sending the logo) are not listed as deliverables, the logo is under "The client will provide"; a negative revisions count is corrected in the field; the printed PDF is exactly **one A4 page**; copy for WhatsApp, WhatsApp and email links; Download PDF calls print with the client's name as the file name; the print layout shows only the sheet; **refresh** restores the scope form; **browser Back** returns to the merged brief. No console errors. |
+| Poster: request → reply merge → scope (desktop) | Scope button locked with "3 to go" and explains when pressed; sample answer merged; 4 points confirmed with the reply's words highlighted in a second bubble and linked to their points; the AI's invented quote ("black and green") is refused and the point stays open with the reason; a new requirement is added; the reply becomes "Just 2 more things"; scope opens with Back to the brief in view; scope pre-fills delivery and revisions, and shows the client's budget as a hint beside an empty Price; the event dates are under project details; the budget, deadline and the client's own task (sending the logo) are not listed as deliverables, the logo is under "The client will provide"; a negative revisions count is corrected in the field; the printed PDF is exactly **one A4 page**; copy for WhatsApp, WhatsApp and email links; Download PDF calls print with the client's name as the file name; the print layout shows only the sheet; **refresh** restores the scope form; **browser Back** returns to the merged brief. No console errors. |
 | Undo a merge | Undo and the summary of the update survive a **refresh**; Undo restores the brief, removes the reply bubble, puts the reply back in the box and restores the first reply; merging again works; the reply box hides when nothing is open. |
-| Hinglish website, two rounds | Vague "2 weeks mein ho jaye toh best" stays Unclear and still a Blocker; follow-up reply in Hinglish; Mark as answered on it unlocks the scope. |
+| Hinglish website, two rounds | Vague "2 weeks mein ho jaye toh best" stays Unclear and still a Blocker; follow-up reply in Hinglish; Mark as answered on it unlocks the scope; the scope's delivery is the freelancer's answer, never the vague words; one pages deliverable (the reply's "3 pages" replaces the request's list); Download PDF with blank fields asks first and Cancel focuses the first blank; email is plain text with a short subject. |
+| Focus and theme | A dark-mode device opens dark; the locked scope button moves focus to the first blocker; after a keyboard merge focus lands on the summary; a toast from the brief doesn't cover the scope page. |
 | Merge errors | Empty reply → plain message; busy AI (503) → plain message and the reply kept; double click + Ctrl+Enter during a slow request → exactly one request. |
 | Screenshot | A real PNG is uploaded; the client's messages fill the box, the freelancer's own message is left out and counted, Include/Leave out toggles work, a thumbnail shows; the text is edited and checked, and the brief is built from the edited text. |
 | Screenshot errors | PDF refused by type; a corrupt PNG → "couldn't be opened"; an image with no chat → "No client messages found" with Gemini's reason; the page stays usable. |
@@ -46,6 +47,7 @@ Automated tests replace Gemini with fixtures (`tests/fixtures/samples.js`), so t
 - Reloading the page (or closing an idle second tab) saved that page's empty state over the saved brief. Now only a page that changed something saves.
 - The scope's delivery date was pre-filled from the "Deliverable" point. Delivery now only comes from deadline-like points.
 - (Judge review, 13 Dec) The poster scope printed on two A4 pages, with the signature lines alone on page 2. The scope listed Budget and "Client sends the logo" as deliverables, and Price said "To be agreed" with a confirmed budget. Opening the scope jumped past "Back to the brief" (the `#scope` hash matched the section's id). Undo of a merge was lost on refresh. The revisions field kept showing "-3". A point the client's reply talked about stayed pinned as "Not mentioned at all". All fixed and covered by the tests above.
+- (Judge review 2, 13 Dec) Scope content: event dates, business and audience were listed as deliverables; the request's page list and the reply's page count both appeared; Mark as answered left the client's vague deadline as the delivery date; the client's budget was put in Price; blank name and price printed as "Your name" or nothing, without warning; email used WhatsApp stars. The follow-up re-asked a question the client had answered. Focus was lost after a merge. Toasts covered the next page. Dark-mode phones opened light. The README's 60-second path named the Hinglish sample, which needs a second round. The slides sample said "Monday 16 Dec" (a Wednesday in 2026); now "Monday 21 Dec". All fixed and tested.
 - The local test server shared one IP across all tests, so later tests hit the rate limit. The limit is tested on its own and switched off for the browser tests.
 
 ## Live check of the Round 3 routes (13 Dec 2026, ~21:30 IST, https://briefready-rouge.vercel.app, real Gemini)

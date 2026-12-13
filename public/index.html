@@ -245,7 +245,7 @@
         <!-- Brief column -->
         <div class="brief" aria-label="Brief points">
           <div id="merge-report" class="merge-report" hidden role="status">
-            <p id="merge-report-text"></p>
+            <p id="merge-report-text" tabindex="-1"></p>
             <button id="merge-undo" type="button" class="link-btn">Undo this update</button>
           </div>
 
@@ -298,7 +298,7 @@
         <form id="scope-form" class="scope-form" novalidate>
           <label>Your name<input id="sf-freelancer" type="text" maxlength="80" autocomplete="name" placeholder="e.g. Riya Sharma"></label>
           <label>Client's name<input id="sf-client" type="text" maxlength="80" placeholder="e.g. Chai Adda"></label>
-          <label>Price<input id="sf-price" type="text" maxlength="80" placeholder="e.g. ₹4,000, half in advance"></label>
+          <label>Price<input id="sf-price" type="text" maxlength="80" placeholder="e.g. ₹4,000, half in advance" aria-describedby="sf-price-hint"><small id="sf-price-hint" class="field-hint" hidden></small></label>
           <label>Delivery<input id="sf-delivery" type="text" maxlength="160" placeholder="e.g. First draft by 20 Dec"></label>
           <label>Revisions included<input id="sf-revisions" type="number" min="0" max="20" inputmode="numeric"></label>
           <label class="wide">Not included <small>(one per line)</small><textarea id="sf-not" rows="5" maxlength="1200"></textarea></label>

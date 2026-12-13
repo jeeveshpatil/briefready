@@ -537,7 +537,7 @@ h2:focus { outline: none; }
 .scope-grid { display: grid; gap: 28px; align-items: start; }
 @media (min-width: 940px) { .scope-grid { grid-template-columns: minmax(280px, .75fr) 1.25fr; } .scope-form { position: sticky; top: 76px; } }
 .scope-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; background: var(--surface); border: 1px solid var(--rule-strong); border-radius: var(--r-card); padding: 16px; }
-.scope-form label { display: grid; gap: 4px; font-size: .84rem; font-weight: 700; color: var(--ink-2); }
+.scope-form label { display: grid; align-content: start; gap: 4px; font-size: .84rem; font-weight: 700; color: var(--ink-2); }
 .scope-form label.wide, .scope-actions, .scope-tip { grid-column: 1 / -1; }
 .scope-form small { font-weight: 500; color: var(--ink-3); }
 .scope-form input, .scope-form textarea { border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--surface-2); padding: 8px 10px; font-size: .95rem; font-weight: 500; color: var(--ink); width: 100%; }
@@ -545,6 +545,12 @@ h2:focus { outline: none; }
 .scope-form input:focus, .scope-form textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .scope-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .scope-actions .btn { text-decoration: none; }
+.field-hint { font-weight: 500; color: var(--ink-3); font-size: .78rem; }
+.sd-context { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 10px 0 0; font-size: .88rem; }
+.sd-context div { display: flex; gap: 6px; }
+.sd-context dt { font-weight: 750; }
+.sd-context dt::after { content: ":"; }
+.sd-context dd { margin: 0; }
 .scope-tip { margin: 0; font-size: .8rem; color: var(--ink-3); }
 
 /* the page itself: a sheet of paper in both themes, as it will print */
@@ -599,6 +605,8 @@ h2:focus { outline: none; }
   .sd-sign { margin-top: 22px; }
   .sd-sign .line { height: 26px; }
   .sd-foot { margin-top: 12px; }
+  /* a blank field prints as a line to fill in by hand, never as "Your name" */
+  .scope-doc dd.blank { color: transparent !important; border-bottom: 1px solid #16213e; min-height: 1.2em; }
   .sd-list li, .sd-sign { break-inside: avoid; }
   .sd-quote q { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

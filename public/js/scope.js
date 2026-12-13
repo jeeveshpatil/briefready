@@ -19,8 +19,16 @@ const PRICE = /budget|price|cost|fee|rate|payment|paisa|kharcha/i;
 // Things the client hands over (their logo, their text, photos) are not deliverables.
 const CLIENT_GIVES = /\b(client|they|customer)\b.*\b(send|sends|provide|provides|share|shares|give|gives|supply|supplies)\b|content source|assets? from|materials?\b|source files? from/i;
 // Already shown under Terms, so not repeated as a deliverable.
+// Background facts (the event, the business, the audience) belong in the project
+// details, not in "What will be delivered".
+const CONTEXT = /\b(event|occasion|fest|business|company|brand name|caf[eé] name|shop|audience|target|topic|subject|location|venue|city|purpose|about|organi[sz]ation|college|client name)\b/i;
+const isContext = (it) => CONTEXT.test(it.label) && !/deliverable|design|page|slide|logo|poster|video|post|format|size/i.test(it.label);
 const isTerm = (it) => DEADLINE.some((re) => re.test(it.label)) || REVISIONS.test(it.label) || PRICE.test(it.label);
 const isClientTask = (it) => CLIENT_GIVES.test(it.label) || CLIENT_GIVES.test(it.detail || "");
+
+// What the point says now: for a point the freelancer marked as answered, only
+// their own answer counts (the client's earlier vague words are not the answer).
+const valueOf = (it) => (it.answered ? it.detail : it.detail || it.quote) || "";
 
 function find(items, patterns) {
   for (const re of [].concat(patterns)) {
@@ -34,13 +42,13 @@ function find(items, patterns) {
 export function scopeDefaults(items) {
   const deadline = find(items, DEADLINE);
   const revisions = find(items, REVISIONS);
-  const revNum = revisions && String(revisions.detail || revisions.quote).match(/\d+/);
-  const price = find(items, PRICE);
+  const revNum = revisions && String(valueOf(revisions)).match(/\d+/);
   return {
     freelancer: "",
     client: "",
-    price: price ? (price.detail || price.quote) : "",
-    delivery: deadline ? (deadline.detail || deadline.quote) : "",
+    // The client's budget is not the freelancer's price: it is shown as a hint, never pre-filled.
+    price: "",
+    delivery: deadline ? valueOf(deadline) : "",
     revisions: revNum ? revNum[0] : "2",
     notIncluded: DEFAULT_NOT_INCLUDED,
   };
@@ -50,6 +58,24 @@ function sourceOf(it) {
   if (it.answered) return "confirmed by you";
   if (it.round) return "client's reply";
   return "client's request";
+}
+
+/** The client's stated budget, as a hint beside the Price field ("" if none). */
+export function budgetHint(items) {
+  const b = find(items, PRICE);
+  return b ? String(valueOf(b)).trim().slice(0, 120) : "";
+}
+
+// "Pages" and "Page count" are the same thing: keep the newest answer only.
+const stem = (label) => String(label).toLowerCase().replace(/\b(count|number|no\.?|of|total|how many)\b/g, " ").replace(/[^a-z\u0900-\u097f]+/g, " ").trim().split(" ")[0].replace(/s$/, "");
+function newestPerTopic(list) {
+  const best = new Map();
+  for (const it of list) {
+    const k = stem(it.label) || `#${it.id}`;
+    const cur = best.get(k);
+    if (!cur || (it.round || 0) >= (cur.round || 0)) best.set(k, it);
+  }
+  return list.filter((it) => best.get(stem(it.label) || `#${it.id}`) === it);
 }
 
 export function scopeReady(items) {
@@ -62,15 +88,16 @@ export function buildScope({ summary = "", items = [], meta = {}, date = new Dat
   const asRef = (it) => ({
     label: clean(it.label, 60) || "Point",
     detail: clean(it.detail, 300),
-    quote: clean(it.quote, 300),
+    quote: it.answered ? "" : clean(it.quote, 300),
     source: sourceOf(it),
   });
-  const confirmed = items.filter((it) => it.category === "confirmed");
+  const confirmed = newestPerTopic(items.filter((it) => it.category === "confirmed"));
+  const context = confirmed.filter((it) => !isTerm(it) && !isClientTask(it) && isContext(it)).map(asRef);
   const clientProvides = confirmed.filter((it) => !isTerm(it) && isClientTask(it)).map(asRef);
   const kindOf = (it) => DEADLINE.some((re) => re.test(it.label)) ? "delivery" : REVISIONS.test(it.label) ? "revisions" : "price";
   const terms = confirmed.filter(isTerm).map((it) => ({ ...asRef(it), kind: kindOf(it) }));
   const termQuote = (kind) => terms.find((t) => t.kind === kind && t.quote)?.quote || "";
-  let deliverables = confirmed.filter((it) => !isTerm(it) && !isClientTask(it)).map(asRef);
+  let deliverables = confirmed.filter((it) => !isTerm(it) && !isClientTask(it) && !isContext(it)).map(asRef);
   // Never an empty "What will be delivered": fall back to everything confirmed.
   if (!deliverables.length) deliverables = confirmed.map(asRef);
   const assumptions = items.filter((it) => it.category !== "confirmed").map((it) => ({
@@ -92,9 +119,11 @@ export function buildScope({ summary = "", items = [], meta = {}, date = new Dat
     revisions,
     revisionsText: revisions === "" ? "" : revisions === "0" ? "No revisions included" : `${revisions} round${revisions === "1" ? "" : "s"} of revisions included`,
     deliverables,
+    context,
     clientProvides,
     terms,
-    termQuotes: { delivery: termQuote("delivery"), revisions: termQuote("revisions"), price: termQuote("price") },
+    // No quote under Price: the client's budget is theirs, the price is the freelancer's.
+    termQuotes: { delivery: termQuote("delivery"), revisions: termQuote("revisions"), price: "" },
     assumptions,
     notIncluded,
     blockersLeft: openBlockers(items).length,
@@ -107,6 +136,11 @@ export function buildScopeText(scope) {
   L.push(`*${scope.title}*${scope.project ? `: ${scope.project}` : ""}`);
   const who = [scope.freelancer && `By: ${scope.freelancer}`, scope.client && `For: ${scope.client}`, `Date: ${scope.date}`].filter(Boolean);
   L.push(who.join(" | "), "");
+  if (scope.context?.length) {
+    L.push("*Project details*");
+    scope.context.forEach((d) => L.push(`- ${d.label}: ${d.detail}`));
+    L.push("");
+  }
   L.push("*What I will deliver*");
   scope.deliverables.forEach((d) => L.push(`- ${d.label}: ${d.detail}${d.quote ? ` (you said: "${d.quote}")` : ""}`));
   L.push("");
@@ -124,7 +158,7 @@ export function buildScopeText(scope) {
     L.push("");
   }
   if (scope.assumptions.length) {
-    L.push("*Still to agree (I'll assume a sensible default unless you tell me)*");
+    L.push("*Still to agree (please tell me before I start)*");
     scope.assumptions.forEach((a) => L.push(`- ${a.label}${a.question ? `: ${a.question}` : ""}`));
     L.push("");
   }

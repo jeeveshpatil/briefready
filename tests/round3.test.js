@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import worker, { _resetRateLimit, shapeMerge, shapeExtract, MAX_REPLY_CHARS, MAX_IMAGE_B64 } from "../worker/src/index.js";
 import { buildMergeRequest, wrapMerge, buildExtractRequest, MERGE_INSTRUCTION } from "../worker/src/prompt.js";
 import { applyMerge, buildClientReply, buildBriefText, verifyItems } from "../public/js/brief.js";
-import { buildScope, buildScopeText, scopeDefaults, scopeReady, DEFAULT_NOT_INCLUDED } from "../public/js/scope.js";
+import { buildScope, buildScopeText, scopeDefaults, scopeReady, budgetHint, DEFAULT_NOT_INCLUDED } from "../public/js/scope.js";
 import { save, load, clear, MAX_AGE_MS } from "../public/js/store.js";
 import { checkFile, fitSize, transcriptToText } from "../public/js/shot.js";
 import { SAMPLES, SAMPLE_REPLIES } from "../public/js/samples.js";
@@ -41,7 +41,7 @@ test("merge: answered points become Confirmed only with the client's words from 
   assert.equal(after.filter((it) => it.category === "confirmed").length, after.length);
   assert.equal(report.answered.length, 6);
   const deadline = after.find((it) => it.label === "Deadline");
-  assert.equal(deadline.quote, "Need it by Monday 16 Dec");
+  assert.equal(deadline.quote, "Need it by Monday 21 Dec");
   assert.equal(deadline.round, 1);
   assert.deepEqual(deadline.prev.category, "missing");
   assert.ok(scopeReady(after));
@@ -54,6 +54,7 @@ test("merge: a quote that isn't in the reply keeps the point open, with the AI's
   const colours = after.find((it) => it.label === "Colours");
   assert.equal(colours.category, "unclear", "the reply touched it, so it is no longer 'never mentioned'");
   assert.match(colours.mergeNote, /read the reply as “black and green”, but those words aren't in the reply/);
+  assert.equal(colours.question, "Just to confirm: black and green?", "they answered, so confirm instead of asking again");
   assert.deepEqual(report.rejected, ["Colours"]);
   assert.deepEqual(report.added, ["Logo and events"]);
   assert.equal(after.find((it) => it.label === "Logo and events").category, "confirmed");
@@ -224,12 +225,12 @@ test("scope is locked while blockers are open and when nothing is confirmed", ()
 test("scope lists deliverables with the client's words, and open points as still to agree", () => {
   const its = [
     { category: "confirmed", label: "Slides", detail: "10 slides", quote: "10 slides" },
-    { category: "confirmed", label: "Deadline", detail: "By Monday 16 Dec", quote: "Need it by Monday 16 Dec", round: 1 },
+    { category: "confirmed", label: "Deadline", detail: "By Monday 21 Dec", quote: "Need it by Monday 21 Dec", round: 1 },
     { category: "confirmed", label: "Format", detail: "PDF", quote: "", answered: true },
     { category: "unclear", label: "Style", detail: "vague", question: "Any examples?", priority: "scope_risk" },
   ];
   const meta = { ...scopeDefaults(its), freelancer: "Riya", price: "₹3,000" };
-  assert.equal(meta.delivery, "By Monday 16 Dec");
+  assert.equal(meta.delivery, "By Monday 21 Dec");
   const sc = buildScope({ summary: "A deck", items: its, meta, date: new Date("2026-12-12") });
   assert.deepEqual(sc.deliverables.map((d) => d.source), ["client's request", "confirmed by you"]);
   assert.deepEqual(sc.terms.map((t) => [t.kind, t.source]), [["delivery", "client's reply"]], "the deadline is a term, not a deliverable");
@@ -238,13 +239,13 @@ test("scope lists deliverables with the client's words, and open points as still
   assert.equal(sc.notIncluded.length, DEFAULT_NOT_INCLUDED.split("\n").length);
   const txt = buildScopeText(sc);
   assert.match(txt, /^\*Scope of work\*: A deck/);
-  assert.match(txt, /you said: "Need it by Monday 16 Dec"/);
+  assert.match(txt, /you said: "Need it by Monday 21 Dec"/);
   assert.match(txt, /Price: ₹3,000/);
   assert.match(txt, /\*Still to agree/);
   assert.match(txt, /Agreed/);
 });
 
-test("scope keeps terms and the client's own tasks out of the deliverables, and takes the price from a confirmed budget", () => {
+test("scope keeps terms and the client's own tasks out of the deliverables; the budget is a hint, never the price", () => {
   const its = [
     { category: "confirmed", label: "Deliverable", detail: "One A3 poster", quote: "need a poster" },
     { category: "confirmed", label: "Budget", detail: "₹1,500", quote: "budget 1500 rupees" },
@@ -252,16 +253,41 @@ test("scope keeps terms and the client's own tasks out of the deliverables, and 
     { category: "confirmed", label: "Logo and events", detail: "Client sends the logo and the list of events today", quote: "I'll send the logo" },
   ];
   const meta = scopeDefaults(its);
-  assert.equal(meta.price, "₹1,500");
+  assert.equal(meta.price, "", "the client's budget is not the freelancer's quote");
+  assert.equal(budgetHint(its), "₹1,500");
   assert.equal(meta.revisions, "2");
+  meta.price = "₹1,500";
   const sc = buildScope({ items: its, meta });
   assert.deepEqual(sc.deliverables.map((d) => d.label), ["Deliverable"]);
   assert.deepEqual(sc.clientProvides.map((d) => d.label), ["Logo and events"]);
-  assert.equal(sc.termQuotes.price, "budget 1500 rupees");
+  assert.equal(sc.termQuotes.price, "", "the client's budget is never quoted as the agreed price");
   const txt = buildScopeText(sc);
   assert.match(txt, /\*You will send me\*\n- Logo and events/);
-  assert.match(txt, /Price: ₹1,500 \(you said: "budget 1500 rupees"\)/);
+  assert.match(txt, /Price: ₹1,500\n/);
   assert.doesNotMatch(txt.split("*Terms*")[0], /Budget/);
+});
+
+test("scope puts background facts under project details, and keeps only the newest answer per topic", () => {
+  const its = [
+    { id: 1, category: "confirmed", label: "Pages", detail: "Menu, photos and contact page", quote: "menu, photos aur contact page" },
+    { id: 2, category: "confirmed", label: "Business", detail: "Chai Adda, a café in Pune", quote: "Chai Adda" },
+    { id: 3, category: "confirmed", label: "Event dates", detail: "Fest on 14-15 Feb", quote: "14-15 Feb" },
+    { id: 4, category: "confirmed", label: "Audience", detail: "First year students", quote: "first year students" },
+    { id: 5, category: "confirmed", label: "Page count", detail: "3 pages: home, menu and contact", quote: "sirf 3 pages chahiye", round: 1 },
+    { id: 6, category: "confirmed", label: "Deliverable", detail: "A website", quote: "website" },
+  ];
+  const sc = buildScope({ items: its, meta: {} });
+  assert.deepEqual(sc.deliverables.map((d) => d.label), ["Page count", "Deliverable"], "the reply's page count replaces the older pages point");
+  assert.deepEqual(sc.context.map((d) => d.label), ["Business", "Event dates", "Audience"]);
+  assert.match(buildScopeText(sc), /\*Project details\*\n- Business: Chai Adda/);
+});
+
+test("a point the freelancer marked as answered uses only their answer, never the client's old vague words", () => {
+  const its = [{ category: "confirmed", label: "Deadline", detail: "", quote: "2 weeks mein ho jaye toh best", answered: true }];
+  assert.equal(scopeDefaults(its).delivery, "");
+  its[0].detail = "By 28 Dec";
+  assert.equal(scopeDefaults(its).delivery, "By 28 Dec");
+  assert.equal(buildScope({ items: its, meta: {} }).terms[0].quote, "");
 });
 
 test("scope never has an empty deliverables list", () => {

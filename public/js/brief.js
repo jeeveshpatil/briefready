@@ -278,7 +278,8 @@ export function applyMerge(items, result, reply, round) {
         // open to reading, which is what Unclear means.
         category: it.category === "missing" ? "unclear" : it.category,
         mergeNote: reading ? clip(`The AI read the reply as “${lower}”, but those words aren't in the reply. Ask again to be sure.`, 300) : "The AI thought the reply answered this, but the words aren't in the reply. Ask again to be sure.",
-        question: question || it.question,
+        // They did answer, so don't ask the same question again: ask them to confirm the reading.
+        question: reading ? clip(`Just to confirm: ${lower}?`, 300) : question || it.question,
       };
     }
     if (status === "vague") {

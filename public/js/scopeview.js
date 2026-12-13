@@ -2,10 +2,10 @@
 // Download PDF (the browser's own Save as PDF, which handles every script and ₹),
 // Copy for WhatsApp, and send links. Logic lives in scope.js.
 
-import { buildScope, buildScopeText, scopeDefaults, scopeReady } from "./scope.js";
+import { buildScope, buildScopeText, scopeDefaults, scopeReady, budgetHint } from "./scope.js";
 import { openBlockers } from "./brief.js";
 import { sendLinks } from "./editor.js";
-import { toast, copy } from "./ui.js";
+import { toast, copy, confirmDialog } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const FIELDS = { freelancer: "sf-freelancer", client: "sf-client", price: "sf-price", delivery: "sf-delivery", revisions: "sf-revisions", notIncluded: "sf-not" };
@@ -44,13 +44,38 @@ export function createScopeView({ getState, onChange, onBack, onOpen }) {
     if (ready()) { onOpen(); return; }
     const first = openBlockers(getState().items)[0];
     toast(first ? `Answer the blockers first, starting with “${first.label}”` : "Confirm at least one point first");
-    if (first) document.querySelector(`.point[data-id="${first.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (first) {
+      const card = document.querySelector(`.point[data-id="${first.id}"]`);
+      card?.scrollIntoView({ behavior: "smooth", block: "center" });
+      // Focus goes with the scroll, to that blocker's question (or its card).
+      (card?.querySelector(".question-input:not([hidden])") || card?.querySelector("button.answer"))?.focus({ preventScroll: true });
+    }
   });
 
   function open() {
     const m = meta();
     for (const [k, id] of Object.entries(FIELDS)) $(id).value = m[k] ?? "";
+    const hint = budgetHint(getState().items);
+    $("sf-price-hint").textContent = hint ? `The client's budget: ${hint}. Type your own price.` : "";
+    $("sf-price-hint").hidden = !hint;
     render();
+  }
+
+  // Before the scope leaves the page, say what is still blank (a scope with
+  // "Your name" or no price is not ready to send). The person can still go ahead.
+  const REQUIRED = [["freelancer", "your name"], ["client", "the client's name"], ["price", "the price"], ["delivery", "the delivery date"]];
+  async function readyToSend(action) {
+    const m = meta();
+    const blank = REQUIRED.filter(([k]) => !String(m[k] ?? "").trim());
+    if (!blank.length) return true;
+    const list = blank.map(([, name]) => name).join(", ").replace(/, ([^,]*)$/, " and $1");
+    const ok = await confirmDialog({
+      title: "Some parts are still blank",
+      body: `You haven't filled in ${list}. They will show as blank lines to fill in by hand. ${action} anyway?`,
+      ok: `${action} anyway`,
+    });
+    if (!ok) $(FIELDS[blank[0][0]])?.focus();
+    return ok;
   }
 
   el.form.addEventListener("input", (e) => {
@@ -86,6 +111,15 @@ export function createScopeView({ getState, onChange, onBack, onOpen }) {
       add(d, "dt", k);
       add(d, "dd", v, v === "Your name" || v === "Client" ? "blank" : "");
     });
+
+    if (sc.context.length) {
+      const det = add(frag, "dl", null, "sd-context");
+      sc.context.forEach((c) => {
+        const d = add(det, "div");
+        add(d, "dt", c.label);
+        add(d, "dd", c.detail || c.quote);
+      });
+    }
 
     add(frag, "h2", "What will be delivered");
     const ol = add(frag, "ol", null, "sd-list");
@@ -123,7 +157,7 @@ export function createScopeView({ getState, onChange, onBack, onOpen }) {
 
     if (sc.assumptions.length) {
       add(frag, "h2", "Still to agree");
-      add(frag, "p", "Not settled yet. A sensible default will be used unless the client says otherwise.", "sd-note");
+      add(frag, "p", "Not settled yet. To be agreed before work starts; anything not agreed is left out of this scope.", "sd-note");
       const ul = add(frag, "ul", null, "sd-list");
       sc.assumptions.forEach((a) => {
         const li = add(ul, "li");
@@ -145,29 +179,50 @@ export function createScopeView({ getState, onChange, onBack, onOpen }) {
     add(frag, "p", "Made with BriefReady. Quoted words are the client's own, checked against their messages.", "sd-foot");
     el.doc.replaceChildren(frag);
 
-    const links = sendLinks(buildScopeText(sc));
-    el.wa.href = links.whatsapp;
-    el.mail.href = links.email.replace("mailto:?", `mailto:?subject=${encodeURIComponent(`Scope of work: ${sc.project || "project"}`.slice(0, 120))}&`);
+    const text = buildScopeText(sc);
+    el.wa.href = sendLinks(text).whatsapp;
+    // Email gets plain text (no WhatsApp *bold* stars) and a short subject.
+    const plain = text.replace(/\*([^*\n]+)\*/g, "$1");
+    const subject = `Scope of work${sc.client ? ` – ${sc.client}` : ""}`.slice(0, 100);
+    el.mail.href = sendLinks(plain).email.replace("mailto:?", `mailto:?subject=${encodeURIComponent(subject)}&`);
   }
 
-  $("scope-copy").addEventListener("click", () => copy(buildScopeText(current()), "Scope copied. Paste it into WhatsApp."));
-  [el.wa, el.mail].forEach((a) => a.addEventListener("click", () => { render(); toast(a === el.wa ? "Opening WhatsApp with the scope" : "Opening your mail app with the scope"); }));
+  $("scope-copy").addEventListener("click", async () => {
+    if (!(await readyToSend("Copy"))) return;
+    copy(buildScopeText(current()), "Scope copied. Paste it into WhatsApp.");
+  });
+  [el.wa, el.mail].forEach((a) => a.addEventListener("click", async (e) => {
+    render();
+    const m = meta();
+    if (REQUIRED.some(([k]) => !String(m[k] ?? "").trim())) {
+      e.preventDefault(); // ask first, then open the link ourselves
+      if (!(await readyToSend("Send"))) return;
+      if (a === el.wa) window.open(a.href, "_blank", "noopener"); else location.href = a.href;
+    }
+    toast(a === el.wa ? "Opening WhatsApp with the scope" : "Opening your mail app with the scope");
+  }));
 
-  $("scope-pdf").addEventListener("click", () => {
+  $("scope-pdf").addEventListener("click", async () => {
+    if (!(await readyToSend("Download"))) return;
     render();
     const sc = current();
     const title = document.title;
     // The PDF's file name comes from the page title in most browsers.
     document.title = `Scope of work - ${sc.client || sc.project || "project"}`.replace(/[\\/:*?"<>|]+/g, " ").slice(0, 80);
     document.body.classList.add("printing-scope");
+    const printMq = window.matchMedia?.("print");
     const done = () => {
       document.title = title;
       document.body.classList.remove("printing-scope");
       window.removeEventListener("afterprint", done);
+      printMq?.removeEventListener?.("change", onMq);
     };
+    const onMq = (e) => { if (!e.matches) done(); };
+    // Only undo after printing has really finished: Android's print preview is
+    // not blocking, so a timer could restore the page while the PDF is built.
     window.addEventListener("afterprint", done);
+    printMq?.addEventListener?.("change", onMq);
     window.print();
-    setTimeout(done, 1000); // browsers that don't fire afterprint
   });
 
   $("scope-back").addEventListener("click", onBack);

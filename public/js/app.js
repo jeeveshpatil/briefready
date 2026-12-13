@@ -4,7 +4,7 @@ import {
 } from "./brief.js";
 import { SAMPLES, SAMPLE_REPLIES } from "./samples.js";
 import { createStudio } from "./studio.js";
-import { toast, copy, confirmDialog } from "./ui.js";
+import { toast, hideToast, copy, confirmDialog } from "./ui.js";
 import * as store from "./store.js";
 import { checkFile, prepareImage, transcriptToText } from "./shot.js";
 import { createScopeView } from "./scopeview.js";
@@ -115,6 +115,7 @@ function showError(msg) {
 }
 
 function show(section) {
+  if (section !== state.view) hideToast(); // a toast about the last screen never covers the next one
   els.intake.hidden = section !== "intake";
   els.loading.hidden = section !== "loading";
   els.review.hidden = section !== "review";
@@ -460,11 +461,12 @@ function makePoint(it) {
   answerBtn.setAttribute("aria-label", `Mark “${it.label}” as answered`);
   reopenBtn.setAttribute("aria-label", `Reopen “${it.label}”`);
   answerBtn.addEventListener("click", () => {
-    it.before = { category: it.category, question: it.question, detail: it.detail, round: it.round || 0 };
+    it.before = { category: it.category, question: it.question, detail: it.detail, quote: it.quote, round: it.round || 0 };
     it.answered = true;
     it.category = "confirmed";
     it.question = "";
     it.detail = ""; // the old wording is kept in it.before for Reopen; the answer starts fresh
+    it.quote = ""; // their earlier vague words are not the answer
     renderReview();
     const d = els.groups.querySelector(`[data-id="${it.id}"] .detail-input`);
     if (d) { d.placeholder = "Write what the client answered"; d.focus(); }
@@ -472,7 +474,7 @@ function makePoint(it) {
   });
   reopenBtn.addEventListener("click", () => {
     const b = it.before || { category: "unclear", question: `Can you confirm the ${it.label.toLowerCase()}?`, detail: it.detail };
-    Object.assign(it, b, { answered: false, detail: it.detail || b.detail, round: b.round || 0 });
+    Object.assign(it, b, { answered: false, detail: it.detail || b.detail, quote: b.quote ?? it.quote ?? "", round: b.round || 0 });
     delete it.before;
     renderReview();
     toast(`“${it.label}” is open again`);
@@ -698,6 +700,7 @@ merge.form.addEventListener("submit", async (e) => {
     studio.start(guessTone(state.text)); // the follow-up reply asks only what is still open
     renderReview();
     showMergeReport(report);
+    merge.reportText.focus({ preventScroll: true }); // keyboard users land on what changed
     dirty = true;
     persist();
   } catch (err) {

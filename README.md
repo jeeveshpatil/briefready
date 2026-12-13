@@ -7,7 +7,7 @@ BriefReady is for solo freelancers (designers, deck makers, web builders, editor
 Team **ScopeLock**, built for CodeAstra India 2026.
 
 - **Live:** https://briefready-rouge.vercel.app/
-- **Try it in 60 seconds:** press **Café website, in Hinglish** (or either other sample), **Check this request**, open **Client answered? Paste their reply**, press **Try a sample answer**, **Update the brief**, then **Make scope of work**.
+- **Try it in 60 seconds:** press **College fest poster**, **Check this request**, open **Client answered? Paste their reply**, press **Try a sample answer**, **Update the brief**, then **Make scope of work**. (The **Café website, in Hinglish** sample shows a second round: its sample answer leaves the deadline vague, so the scope stays locked until you ask again or press **Mark as answered** on Deadline and type the date.)
 
 ## The main journey
 

@@ -89,10 +89,13 @@ test("desktop: poster request -> client's reply merged -> scope of work, with Ba
   // Opening the scope keeps "Back to the brief" in view (no jump to the #scope anchor).
   assert.equal(await page.evaluate(() => window.scrollY), 0);
   assert.ok(await page.locator("#scope-back").evaluate((el) => el.getBoundingClientRect().top >= 60), "Back is below the sticky bar");
-  // The confirmed budget fills Price; terms and the client's own tasks are not deliverables.
-  assert.match(await page.inputValue("#sf-price"), /1500/);
+  // The client's budget is shown as a hint, not typed in as the price; terms and
+  // the client's own tasks are not deliverables; the event dates are project details.
+  assert.equal(await page.inputValue("#sf-price"), "");
+  assert.match(await page.textContent("#sf-price-hint"), /client's budget: .*1500/);
+  assert.match(await page.locator("#scope-doc .sd-context").textContent(), /Event dates/);
   const delivered = await page.locator("#scope-doc ol.sd-list").textContent();
-  assert.doesNotMatch(delivered, /Budget|Deadline|logo and the list of events/);
+  assert.doesNotMatch(delivered, /Budget|Deadline|logo and the list of events|Event dates/);
   assert.match(await page.textContent("#scope-doc"), /The client will provide/);
   // A negative revisions count is corrected in the field too, not only on the sheet.
   await page.fill("#sf-revisions", "-3");
@@ -104,7 +107,7 @@ test("desktop: poster request -> client's reply merged -> scope of work, with Ba
   await page.fill("#sf-price", "₹1,500");
   const doc = await page.textContent("#scope-doc");
   assert.match(doc, /Riya Sharma/);
-  assert.match(doc, /Budget is 1500 rupees/);
+  assert.match(doc, /Price₹1,500Still to agree/, "the price is the freelancer's, with no client quote under it");
   assert.match(doc, /Still to agree/);
   assert.match(doc, /Colours/);
   await page.click("#scope-copy");
@@ -177,6 +180,50 @@ test("Hinglish website: a vague deadline stays a blocker for a second round; mar
   await deadline.locator(".answer").click();
   await page.locator(".point.flash .detail-input, .point .detail-input:focus").first().fill("Launch by 28 Dec");
   assert.equal(await page.getAttribute("#make-scope", "aria-disabled"), "false");
+  // The scope uses the freelancer's answer, not the client's vague words.
+  await page.click("#make-scope");
+  await page.waitForSelector("#scope:not([hidden])");
+  assert.equal(await page.inputValue("#sf-delivery"), "Launch by 28 Dec");
+  assert.doesNotMatch(await page.textContent("#scope-doc"), /2 weeks mein/);
+  // Only one "pages" deliverable: the reply's "3 pages" replaces the request's list.
+  assert.equal(await page.locator("#scope-doc ol.sd-list li").filter({ hasText: /^Page/ }).count(), 1);
+  assert.match(await page.locator("#scope-doc .sd-context").textContent(), /Business/);
+  // Blank name, client and price: Download asks first and, on Cancel, focuses the first blank field.
+  await page.evaluate(() => { window.print = () => { window.__printed = true; }; });
+  await page.click("#scope-pdf");
+  await page.waitForSelector("#confirm[open]");
+  assert.match(await page.textContent("#confirm-body"), /your name, the client's name and the price/);
+  await page.click("#confirm-cancel");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "sf-freelancer");
+  assert.equal(await page.evaluate(() => window.__printed), undefined);
+  await page.click("#scope-pdf");
+  await page.click("#confirm-ok");
+  assert.equal(await page.evaluate(() => window.__printed), true);
+  // Email is plain text with a short subject.
+  const mail = decodeURIComponent(await page.getAttribute("#scope-mail", "href"));
+  assert.match(mail, /^mailto:\?subject=Scope of work&/);
+  assert.doesNotMatch(mail, /\*/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
+test("keyboard focus follows the work: after a merge, and from the locked scope button; dark devices open dark", async () => {
+  const page = await newPage({ viewport: { width: 1280, height: 860 }, colorScheme: "dark" });
+  await page.goto(base);
+  assert.equal(await page.getAttribute("html", "data-theme"), "dark");
+  await checkSample(page, "poster");
+  await page.click("#make-scope", { force: true });
+  assert.ok(await page.evaluate(() => Boolean(document.activeElement.closest(".point.blocker, .point"))), "focus moved to the first blocker");
+  await page.click("#merge summary");
+  await page.click("#merge-sample");
+  await page.focus("#merge-input");
+  await page.keyboard.press("Control+Enter");
+  await page.waitForSelector("#merge-report:not([hidden])");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "merge-report-text");
+  // A toast about the brief does not follow you onto the scope page.
+  await page.click("#make-scope");
+  await page.waitForSelector("#scope:not([hidden])");
+  assert.ok(await page.isHidden("#toast"));
   await page.context().close();
 });
 

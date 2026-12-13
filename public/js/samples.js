@@ -12,7 +12,7 @@ export const SAMPLES = {
 // (paste the client's answers) can be tried without inventing a reply.
 export const SAMPLE_REPLIES = {
   slides:
-    "Need it by Monday 16 Dec. It's for my class presentation, audience is first year students. I will send the content in a doc, you just design it. PowerPoint file please. Focus on the history of computers. 1 round of changes is enough.",
+    "Need it by Monday 21 Dec. It's for my class presentation, audience is first year students. I will send the content in a doc, you just design it. PowerPoint file please. Focus on the history of computers. 1 round of changes is enough.",
   poster:
     "Size A3 for printing, plus one square version for Instagram. Need the final by 5 Feb. Budget is 1500 rupees. I'll send the logo and the list of events today. Colours: black and neon green like our logo. 2 revisions ok.",
   website:

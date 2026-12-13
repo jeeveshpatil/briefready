@@ -4,12 +4,12 @@
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit (all) | `npm test` | **88 passed, 0 failed** |
+| Unit (all) | `npm test` | **92 passed, 0 failed** |
 | Unit: brief logic and tones | `tests/brief.test.js` | 24 passed |
 | Unit: reply editor state | `tests/editor.test.js` | 13 passed |
-| Unit: API handler | `tests/worker.test.js` | 22 passed |
+| Unit: API handler | `tests/worker.test.js` | 24 passed |
 | Unit: Vercel adapter | `tests/vercel.test.js` | 2 passed |
-| Unit: Round 3 (merge, screenshot, scope, saving) | `tests/round3.test.js` | 27 passed |
+| Unit: Round 3 (merge, screenshot, scope, saving) | `tests/round3.test.js` | 29 passed |
 | Browser (all) | `npm run test:e2e` | **17 passed, 0 failed** |
 | Browser: Round 2 flows | `tests/e2e/flow.test.js` | 8 passed |
 | Browser: Round 3 journeys | `tests/e2e/round3.test.js` | 9 passed |
@@ -20,8 +20,8 @@ Automated tests replace Gemini with fixtures (`tests/fixtures/samples.js`), so t
 
 | Journey | What the test does and checks |
 |---|---|
-| Poster: request → reply merge → scope (desktop) | Scope button locked with "3 to go" and explains when pressed; sample answer merged; 4 points confirmed with the reply's words highlighted in a second bubble and linked to their points; the AI's invented quote ("black and green") is refused and the point stays open with the reason; a new requirement is added; the reply becomes "Just 2 more things"; scope pre-fills delivery and revisions; copy for WhatsApp, WhatsApp and email links; Download PDF calls print with the client's name as the file name; the print layout shows only the sheet; **refresh** restores the scope form; **browser Back** returns to the merged brief. No console errors. |
-| Undo a merge | Undo restores the brief, removes the reply bubble, puts the reply back in the box and restores the first reply; merging again works; the reply box hides when nothing is open. |
+| Poster: request → reply merge → scope (desktop) | Scope button locked with "3 to go" and explains when pressed; sample answer merged; 4 points confirmed with the reply's words highlighted in a second bubble and linked to their points; the AI's invented quote ("black and green") is refused and the point stays open with the reason; a new requirement is added; the reply becomes "Just 2 more things"; scope opens with Back to the brief in view; scope pre-fills delivery, revisions and price (from the confirmed budget); the budget, deadline and the client's own task (sending the logo) are not listed as deliverables, the logo is under "The client will provide"; a negative revisions count is corrected in the field; the printed PDF is exactly **one A4 page**; copy for WhatsApp, WhatsApp and email links; Download PDF calls print with the client's name as the file name; the print layout shows only the sheet; **refresh** restores the scope form; **browser Back** returns to the merged brief. No console errors. |
+| Undo a merge | Undo and the summary of the update survive a **refresh**; Undo restores the brief, removes the reply bubble, puts the reply back in the box and restores the first reply; merging again works; the reply box hides when nothing is open. |
 | Hinglish website, two rounds | Vague "2 weeks mein ho jaye toh best" stays Unclear and still a Blocker; follow-up reply in Hinglish; Mark as answered on it unlocks the scope. |
 | Merge errors | Empty reply → plain message; busy AI (503) → plain message and the reply kept; double click + Ctrl+Enter during a slow request → exactly one request. |
 | Screenshot | A real PNG is uploaded; the client's messages fill the box, the freelancer's own message is left out and counted, Include/Leave out toggles work, a thumbnail shows; the text is edited and checked, and the brief is built from the edited text. |
@@ -36,14 +36,28 @@ Automated tests replace Gemini with fixtures (`tests/fixtures/samples.js`), so t
 - **Merge API**: input validation (empty, too long, no points, wrong types), only ids that were sent come back, one update per id, Gemini failures mapped to the same plain errors; forged markers removed from message, reply and points.
 - **Screenshot API**: image passed to Gemini as `inlineData`; wrong type, empty, oversized and non-base64 images refused before calling Gemini; output bounded; transcription prompt treats the image as data.
 - **Screenshot text**: own messages left out unless asked; file checks (type, HEIC by name, 12 MB, empty); resize keeps the shape inside 1,200 × 2,000.
-- **Scope**: locked while Blockers are open or nothing is confirmed; deliverables carry the client's words and where they came from; open points listed as still to agree; delivery never taken from a "Deliverable" or "Event dates" point; zero revisions and blank fields; WhatsApp text.
+- **Scope**: locked while Blockers are open or nothing is confirmed; terms (deadline, revisions, budget) and what the client provides are kept out of the deliverables, with a fallback so the list is never empty; Price pre-filled from a confirmed budget, with the client's words; deliverables carry the client's words and where they came from; open points listed as still to agree; delivery never taken from a "Deliverable" or "Event dates" point; zero revisions and blank fields; WhatsApp text.
 - **Follow-up replies** in all three tones; copied brief says "client replied".
 - **Saving**: round trip, broken JSON, wrong shapes, expiry after 7 days, storage that throws (full or blocked) never breaks the page.
+
+- **Model calls (hedging)**: a main model that hangs does not hold the request: the fallback starts after a set time, its answer wins and the slow call is aborted; a hard error (bad request) is still returned at once; the answer names the model in `X-BriefReady-Model` and the time in `Server-Timing`.
 
 ### Bugs the Round 3 testing found and fixed
 - Reloading the page (or closing an idle second tab) saved that page's empty state over the saved brief. Now only a page that changed something saves.
 - The scope's delivery date was pre-filled from the "Deliverable" point. Delivery now only comes from deadline-like points.
+- (Judge review, 13 Dec) The poster scope printed on two A4 pages, with the signature lines alone on page 2. The scope listed Budget and "Client sends the logo" as deliverables, and Price said "To be agreed" with a confirmed budget. Opening the scope jumped past "Back to the brief" (the `#scope` hash matched the section's id). Undo of a merge was lost on refresh. The revisions field kept showing "-3". A point the client's reply talked about stayed pinned as "Not mentioned at all". All fixed and covered by the tests above.
 - The local test server shared one IP across all tests, so later tests hit the rate limit. The limit is tested on its own and switched off for the browser tests.
+
+## Live check of the Round 3 routes (13 Dec 2026, ~21:30 IST, https://briefready-rouge.vercel.app, real Gemini)
+
+| Check | Result |
+|---|---|
+| `/api/health` | `keyConfigured: true`, model `gemini-3.8-flash` with three fallbacks |
+| `/api/analyze`, sample "Fest poster" through the page | 200 in ~39 s. 3 Confirmed ("Technova 2026", "14-15 Feb", "poster"), 3 Unclear, 3 Missing; "Ask 4 blocker questions before you quote." |
+| `/api/merge`, **Try a sample answer** → **Update the brief** | 200 in ~43 s. Confirmed went from 3 to 9; the brief and the follow-up reply updated. |
+| `/api/extract`, a WhatsApp-style chat screenshot (JPEG, 5 bubbles, timestamps, one message from the freelancer) | 200 in ~38 s. All 5 messages transcribed word for word and in order, timestamps dropped, the freelancer's message marked as theirs (`from: "me"`). |
+| `/api/analyze`, a one-line message | 200 in ~38 s. |
+| **Finding** | Every request took 37 to 43 s, even a one-line message, which matches the main model running into its 35 s timeout before a fallback answers. Fixed in code by hedging (the fallback starts after 10 s); to be re-timed once deployed, using the new `Server-Timing` header. |
 
 ## Round 2 tests (8 Dec 2026)
 

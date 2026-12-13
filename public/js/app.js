@@ -34,8 +34,19 @@ const scopeView = createScopeView({
   getState: () => state,
   onChange: () => persistSoon(),
   onBack: () => go("review"),
+  onOpen: () => go("scope"),
 });
 let inflight = null; // AbortController of the running request
+
+// "Skip the marks" links: move focus without touching the URL (the hash drives Back).
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("a[data-skip]");
+  if (!a) return;
+  e.preventDefault();
+  const target = document.getElementById(a.dataset.skip);
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "center" });
+});
 
 // ---------- saving in this browser ----------
 function snapshot() {
@@ -44,6 +55,8 @@ function snapshot() {
     replies: state.replies, edited: Boolean(state.edited), sample: state.sample,
     draft: els.input.value, mergeDraft: $("merge-input").value,
     reply: studio.snapshot(), scopeMeta: state.scopeMeta,
+    // The last few merges stay undoable after a refresh, with their summary.
+    undo: state.undo.slice(-3), mergeReport: merge.report.hidden ? "" : merge.reportText.textContent,
   };
 }
 // Only a page that changed something saves, so an idle second tab (or the page
@@ -875,19 +888,9 @@ $("start-fresh").addEventListener("click", async () => {
   toast("Started fresh. Nothing is saved now.");
 });
 
-function restore() {
-  const saved = store.load();
-  if (!saved) return;
-  if (typeof saved.draft === "string") { els.input.value = saved.draft.slice(0, 20000); updateCounter(); }
-  if (typeof saved.mergeDraft === "string") { merge.input.value = saved.mergeDraft.slice(0, 3500); updateMergeCounter(); }
-  if (!saved.items?.length || typeof saved.text !== "string") return;
-  // Re-check every point on the way in: a saved Confirmed must still quote the saved text.
-  const sources = [saved.text, ...(Array.isArray(saved.replies) ? saved.replies.filter((r) => typeof r === "string") : [])];
-  state.text = saved.text;
-  state.summary = typeof saved.summary === "string" ? saved.summary : "";
-  state.replies = sources.slice(1);
-  let next = Number.isInteger(saved.nextId) ? saved.nextId : 1;
-  state.items = saved.items.filter((it) => it && typeof it === "object" && CATEGORIES.includes(it.category)).slice(0, 80).map((it) => {
+// Re-check saved points on the way in: a saved Confirmed must still quote the saved text.
+function cleanItems(raw, sources, next) {
+  const items = (Array.isArray(raw) ? raw : []).filter((it) => it && typeof it === "object" && CATEGORIES.includes(it.category)).slice(0, 80).map((it) => {
     const id = Number.isInteger(it.id) ? it.id : next++;
     const round = Number.isInteger(it.round) && it.round >= 0 && it.round < sources.length ? it.round : 0;
     const quoteOk = !it.quote || Boolean(locateQuote(it.quote, sources[round]));
@@ -901,12 +904,41 @@ function restore() {
     if (clean.category === "confirmed" && !clean.answered && !quoteOk) { clean.category = "unclear"; clean.downgraded = true; }
     return clean;
   });
+  return { items, next };
+}
+
+function restore() {
+  const saved = store.load();
+  if (!saved) return;
+  if (typeof saved.draft === "string") { els.input.value = saved.draft.slice(0, 20000); updateCounter(); }
+  if (typeof saved.mergeDraft === "string") { merge.input.value = saved.mergeDraft.slice(0, 3500); updateMergeCounter(); }
+  if (!saved.items?.length || typeof saved.text !== "string") return;
+  // Re-check every point on the way in: a saved Confirmed must still quote the saved text.
+  const sources = [saved.text, ...(Array.isArray(saved.replies) ? saved.replies.filter((r) => typeof r === "string") : [])];
+  state.text = saved.text;
+  state.summary = typeof saved.summary === "string" ? saved.summary : "";
+  state.replies = sources.slice(1);
+  const cleaned = cleanItems(saved.items, sources, Number.isInteger(saved.nextId) ? saved.nextId : 1);
+  state.items = cleaned.items;
+  const next = cleaned.next;
   state.nextId = Math.max(next, ...state.items.map((it) => it.id + 1));
   if (!state.items.length) return;
   state.edited = Boolean(saved.edited);
   state.sample = typeof saved.sample === "string" && SAMPLES[saved.sample] ? saved.sample : "";
   state.scopeMeta = saved.scopeMeta && typeof saved.scopeMeta === "object" ? saved.scopeMeta : null;
   if (!studio.restore(saved.reply)) studio.start(guessTone(state.text));
+  // Undo snapshots are checked the same way; one that doesn't fit is dropped.
+  state.undo = (Array.isArray(saved.undo) ? saved.undo : []).slice(-3).flatMap((u) => {
+    if (!u || typeof u !== "object" || !Array.isArray(u.replies) || !u.replies.every((r) => typeof r === "string")) return [];
+    if (u.replies.length >= state.replies.length) return [];
+    const c = cleanItems(u.items, [state.text, ...u.replies], Number.isInteger(u.nextId) ? u.nextId : state.nextId);
+    if (!c.items.length) return [];
+    return [{ items: c.items, replies: u.replies, nextId: Math.max(c.next, ...c.items.map((it) => it.id + 1)), reply: u.reply }];
+  });
+  if (state.undo.length && typeof saved.mergeReport === "string" && saved.mergeReport) {
+    merge.reportText.textContent = saved.mergeReport.slice(0, 600);
+    merge.report.hidden = false;
+  }
   const view = ["review", "scope"].includes(saved.view) ? saved.view : "intake";
   go(view, { push: false, focus: false });
   history.replaceState({ view: state.view }, "", HASH[state.view] || location.pathname + location.search);

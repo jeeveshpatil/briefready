@@ -270,9 +270,14 @@ export function applyMerge(items, result, reply, round) {
     }
     if (status === "answered") {
       report.rejected.push(it.label);
+      const reading = detail.replace(/[.\s]+$/, "");
+      const lower = /^[A-Z][a-z]/.test(reading) ? reading[0].toLowerCase() + reading.slice(1) : reading;
       return {
         ...it, prev,
-        mergeNote: detail ? clip(`The AI read the reply as: ${detail}. Those words aren't in the reply, so ask again.`, 300) : "The AI thought the reply answered this, but the words aren't in the reply. Ask again.",
+        // The reply did touch this point, so it is no longer "never mentioned": it is
+        // open to reading, which is what Unclear means.
+        category: it.category === "missing" ? "unclear" : it.category,
+        mergeNote: reading ? clip(`The AI read the reply as “${lower}”, but those words aren't in the reply. Ask again to be sure.`, 300) : "The AI thought the reply answered this, but the words aren't in the reply. Ask again to be sure.",
         question: question || it.question,
       };
     }

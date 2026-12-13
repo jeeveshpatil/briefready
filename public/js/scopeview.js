@@ -10,7 +10,7 @@ import { toast, copy } from "./ui.js";
 const $ = (id) => document.getElementById(id);
 const FIELDS = { freelancer: "sf-freelancer", client: "sf-client", price: "sf-price", delivery: "sf-delivery", revisions: "sf-revisions", notIncluded: "sf-not" };
 
-export function createScopeView({ getState, onChange, onBack }) {
+export function createScopeView({ getState, onChange, onBack, onOpen }) {
   const el = { btn: $("make-scope"), gate: $("scope-gate"), doc: $("scope-doc"), form: $("scope-form"), wa: $("scope-wa"), mail: $("scope-mail") };
   const ready = () => scopeReady(getState().items);
 
@@ -39,7 +39,9 @@ export function createScopeView({ getState, onChange, onBack }) {
   }
 
   el.btn.addEventListener("click", () => {
-    if (ready()) { location.hash = "#scope"; return; } // the page's router opens it
+    // pushState through the page's router, not location.hash: a hash that matches
+    // <section id="scope"> made the browser jump past the Back button.
+    if (ready()) { onOpen(); return; }
     const first = openBlockers(getState().items)[0];
     toast(first ? `Answer the blockers first, starting with “${first.label}”` : "Confirm at least one point first");
     if (first) document.querySelector(`.point[data-id="${first.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -55,7 +57,10 @@ export function createScopeView({ getState, onChange, onBack }) {
     const key = Object.keys(FIELDS).find((k) => FIELDS[k] === e.target.id);
     if (!key) return;
     let v = e.target.value;
-    if (key === "revisions" && v !== "") v = String(Math.max(0, Math.min(20, Math.round(Number(v) || 0))));
+    if (key === "revisions" && v !== "") {
+      v = String(Math.max(0, Math.min(20, Math.round(Number(v) || 0))));
+      if (e.target.value !== v) e.target.value = v; // the field always shows what the sheet says
+    }
     meta()[key] = v;
     render();
     onChange();
@@ -84,23 +89,36 @@ export function createScopeView({ getState, onChange, onBack }) {
 
     add(frag, "h2", "What will be delivered");
     const ol = add(frag, "ol", null, "sd-list");
-    sc.deliverables.forEach((d) => {
-      const li = add(ol, "li");
+    const item = (list, d) => {
+      const li = add(list, "li");
       add(li, "b", d.label);
-      add(li, "span", `: ${d.detail}`);
+      if (d.detail) add(li, "span", `: ${d.detail}`);
       if (d.quote) {
-        const q = add(li, "p", null, "sd-quote");
+        const q = add(li, "span", null, "sd-quote");
         add(q, "span", `In the ${d.source}: `);
         add(q, "q", d.quote);
-      } else if (d.source === "confirmed by you") add(li, "p", "Confirmed by the freelancer in chat", "sd-quote");
-    });
+      } else if (d.source === "confirmed by you") add(li, "span", "Confirmed by the freelancer in chat", "sd-quote");
+    };
+    sc.deliverables.forEach((d) => item(ol, d));
+
+    if (sc.clientProvides.length) {
+      add(frag, "h2", "The client will provide");
+      const ul = add(frag, "ul", null, "sd-list");
+      sc.clientProvides.forEach((d) => item(ul, d));
+    }
 
     add(frag, "h2", "Terms");
     const terms = add(frag, "dl", null, "sd-terms");
-    [["Delivery", sc.delivery], ["Revisions", sc.revisionsText], ["Price", sc.price]].forEach(([k, v]) => {
+    [["Delivery", sc.delivery, "delivery"], ["Revisions", sc.revisionsText, "revisions"], ["Price", sc.price, "price"]].forEach(([k, v, kind]) => {
       const d = add(terms, "div");
       add(d, "dt", k);
-      add(d, "dd", v || "To be agreed", v ? "" : "blank");
+      const dd = add(d, "dd", v || "To be agreed", v ? "" : "blank");
+      const said = sc.termQuotes[kind];
+      if (v && said) {
+        const q = add(dd, "span", null, "sd-quote");
+        add(q, "span", "Client said: ");
+        add(q, "q", said);
+      }
     });
 
     if (sc.assumptions.length) {

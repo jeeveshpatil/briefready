@@ -71,8 +71,8 @@ test("desktop: poster request -> client's reply merged -> scope of work, with Ba
   await page.click(".reply-round mark >> nth=1");
   assert.ok(await page.locator('.point.flash .label-input').evaluate((el) => el.value === "Deadline"));
   // The AI's slip stays open with its reading labelled as a guess.
-  assert.match(await page.locator(".point.missing .downgrade:not([hidden])").textContent(), /Black and green.*aren't in the reply/);
-  assert.equal(await page.locator("#gap-list .gap-pin").allTextContents().then((t) => t.filter((x) => x === "Colours").length), 1);
+  assert.match(await page.locator(".point.unclear .downgrade:not([hidden])").textContent(), /“black and green”, but those words aren't in the reply/);
+  assert.equal(await page.locator("#gap-list .gap-pin").allTextContents().then((t) => t.filter((x) => x === "Colours").length), 0, "no 'Not mentioned at all' pin for a point the reply talked about");
   // The reply to the client is now a short follow-up with only what is open.
   const reply = await page.inputValue("#reply-editor");
   assert.match(reply, /Just 2 more things/);
@@ -86,6 +86,19 @@ test("desktop: poster request -> client's reply merged -> scope of work, with Ba
   assert.equal(new URL(page.url()).hash, "#scope");
   assert.equal(await page.inputValue("#sf-delivery"), "Final poster by 5 Feb");
   assert.equal(await page.inputValue("#sf-revisions"), "2");
+  // Opening the scope keeps "Back to the brief" in view (no jump to the #scope anchor).
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  assert.ok(await page.locator("#scope-back").evaluate((el) => el.getBoundingClientRect().top >= 60), "Back is below the sticky bar");
+  // The confirmed budget fills Price; terms and the client's own tasks are not deliverables.
+  assert.match(await page.inputValue("#sf-price"), /1500/);
+  const delivered = await page.locator("#scope-doc ol.sd-list").textContent();
+  assert.doesNotMatch(delivered, /Budget|Deadline|logo and the list of events/);
+  assert.match(await page.textContent("#scope-doc"), /The client will provide/);
+  // A negative revisions count is corrected in the field too, not only on the sheet.
+  await page.fill("#sf-revisions", "-3");
+  assert.equal(await page.inputValue("#sf-revisions"), "0");
+  assert.match(await page.textContent("#scope-doc"), /No revisions included/);
+  await page.fill("#sf-revisions", "2");
   await page.fill("#sf-freelancer", "Riya Sharma");
   await page.fill("#sf-client", "Technova team");
   await page.fill("#sf-price", "₹1,500");
@@ -108,6 +121,9 @@ test("desktop: poster request -> client's reply merged -> scope of work, with Ba
   assert.ok(await page.isHidden(".scope-form"));
   assert.ok(await page.isHidden(".bar"));
   assert.ok(await page.isVisible("#scope-doc"));
+  // The scope of work really is one A4 page.
+  const pdf = (await page.pdf({ format: "A4" })).toString("latin1");
+  assert.equal((pdf.match(/\/Type\s*\/Page[^s]/g) || []).length, 1, "scope PDF is one page");
   await page.emulateMedia({ media: "screen" });
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/r3-scope-desktop.png`, fullPage: true });
 
@@ -130,6 +146,11 @@ test("undo a merge puts the brief and their reply back; the same reply can't be 
   await mergeSample(page);
   assert.equal(await page.locator(".point.confirmed").count(), 8);
   assert.match(await page.inputValue("#reply-editor"), /That covers everything/);
+  // Undo survives a refresh, with the summary of what changed.
+  await page.reload();
+  await page.waitForSelector("#review:not([hidden])");
+  assert.ok(await page.isVisible("#merge-report"));
+  assert.ok(await page.isVisible("#merge-undo"));
   await page.click("#merge-undo");
   assert.equal(await page.locator(".point.confirmed").count(), 2);
   assert.equal(await page.locator(".reply-round").count(), 0);

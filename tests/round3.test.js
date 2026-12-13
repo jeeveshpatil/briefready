@@ -52,8 +52,8 @@ test("merge: a quote that isn't in the reply keeps the point open, with the AI's
   const body = { original: SAMPLES.poster, reply: SAMPLE_REPLIES.poster, points: before.filter((it) => it.category !== "confirmed").map((it) => ({ id: String(it.id), label: it.label, question: it.question })) };
   const { items: after, report } = applyMerge(before, mergeFor(body), SAMPLE_REPLIES.poster, 1);
   const colours = after.find((it) => it.label === "Colours");
-  assert.equal(colours.category, "missing");
-  assert.match(colours.mergeNote, /aren't in the reply/);
+  assert.equal(colours.category, "unclear", "the reply touched it, so it is no longer 'never mentioned'");
+  assert.match(colours.mergeNote, /read the reply as “black and green”, but those words aren't in the reply/);
   assert.deepEqual(report.rejected, ["Colours"]);
   assert.deepEqual(report.added, ["Logo and events"]);
   assert.equal(after.find((it) => it.label === "Logo and events").category, "confirmed");
@@ -64,7 +64,7 @@ test("merge: a quote that isn't in the reply keeps the point open, with the AI's
 test("merge: a quote from the FIRST message cannot confirm a point; it must be in the reply", () => {
   const before = [{ id: 1, category: "missing", priority: "blocker", label: "Deadline", detail: "", quote: "", question: "When?" }];
   const { items: after } = applyMerge(before, { updates: [{ id: "1", status: "answered", quote: "10 slides", detail: "10 slides" }] }, "ok sure, friday works", 1);
-  assert.equal(after[0].category, "missing");
+  assert.notEqual(after[0].category, "confirmed");
 });
 
 test("merge: numbers the AI adds must be in the reply's quote", () => {
@@ -231,7 +231,8 @@ test("scope lists deliverables with the client's words, and open points as still
   const meta = { ...scopeDefaults(its), freelancer: "Riya", price: "₹3,000" };
   assert.equal(meta.delivery, "By Monday 16 Dec");
   const sc = buildScope({ summary: "A deck", items: its, meta, date: new Date("2026-12-12") });
-  assert.deepEqual(sc.deliverables.map((d) => d.source), ["client's request", "client's reply", "confirmed by you"]);
+  assert.deepEqual(sc.deliverables.map((d) => d.source), ["client's request", "confirmed by you"]);
+  assert.deepEqual(sc.terms.map((t) => [t.kind, t.source]), [["delivery", "client's reply"]], "the deadline is a term, not a deliverable");
   assert.equal(sc.assumptions[0].question, "Any examples?");
   assert.equal(sc.revisionsText, "2 rounds of revisions included");
   assert.equal(sc.notIncluded.length, DEFAULT_NOT_INCLUDED.split("\n").length);
@@ -241,6 +242,31 @@ test("scope lists deliverables with the client's words, and open points as still
   assert.match(txt, /Price: ₹3,000/);
   assert.match(txt, /\*Still to agree/);
   assert.match(txt, /Agreed/);
+});
+
+test("scope keeps terms and the client's own tasks out of the deliverables, and takes the price from a confirmed budget", () => {
+  const its = [
+    { category: "confirmed", label: "Deliverable", detail: "One A3 poster", quote: "need a poster" },
+    { category: "confirmed", label: "Budget", detail: "₹1,500", quote: "budget 1500 rupees" },
+    { category: "confirmed", label: "Revisions", detail: "2 rounds", quote: "2 changes max" },
+    { category: "confirmed", label: "Logo and events", detail: "Client sends the logo and the list of events today", quote: "I'll send the logo" },
+  ];
+  const meta = scopeDefaults(its);
+  assert.equal(meta.price, "₹1,500");
+  assert.equal(meta.revisions, "2");
+  const sc = buildScope({ items: its, meta });
+  assert.deepEqual(sc.deliverables.map((d) => d.label), ["Deliverable"]);
+  assert.deepEqual(sc.clientProvides.map((d) => d.label), ["Logo and events"]);
+  assert.equal(sc.termQuotes.price, "budget 1500 rupees");
+  const txt = buildScopeText(sc);
+  assert.match(txt, /\*You will send me\*\n- Logo and events/);
+  assert.match(txt, /Price: ₹1,500 \(you said: "budget 1500 rupees"\)/);
+  assert.doesNotMatch(txt.split("*Terms*")[0], /Budget/);
+});
+
+test("scope never has an empty deliverables list", () => {
+  const sc = buildScope({ items: [{ category: "confirmed", label: "Deadline", detail: "Friday", quote: "by friday" }], meta: {} });
+  assert.equal(sc.deliverables.length, 1);
 });
 
 test("scope defaults never take a deliverable or event date as the delivery date", () => {

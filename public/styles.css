@@ -110,6 +110,9 @@ body {
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip { position: absolute; left: -999px; top: 8px; background: var(--solid); color: var(--on-solid); padding: 8px 12px; border-radius: 6px; z-index: 20; }
 .skip:focus { left: 8px; }
+/* keyboard only: appears when tabbed to, so marks and pins can be passed in one step */
+.skip-inline { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip-inline:focus { position: static; width: auto; height: auto; clip-path: none; display: inline-block; margin: 0 0 8px; padding: 6px 10px; border-radius: 6px; background: var(--solid); color: var(--on-solid); font-weight: 650; font-size: .85rem; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -557,7 +560,8 @@ h2:focus { outline: none; }
 .scope-doc h2 { font-size: 1rem; margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 1px solid #dcdfe4; }
 .sd-list { margin: 0; padding-left: 1.7em; display: grid; gap: 7px; }
 .sd-list li::marker { font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0; }
-.sd-quote { margin: 2px 0 0; font-size: .85rem; color: #5c6480; }
+.sd-quote { display: block; margin: 2px 0 0; font-size: .85rem; color: #5c6480; }
+.sd-terms .sd-quote { font-weight: 500; font-size: .8rem; }
 .sd-quote q { color: #16213e; background: linear-gradient(#a8f0c6, #a8f0c6) 0 70% / 100% 70% no-repeat; padding: 0 .15em; quotes: "“" "”"; }
 .sd-note { margin: -2px 0 8px; font-size: .85rem; color: #5c6480; }
 .sd-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 40px; }
@@ -573,7 +577,7 @@ h2:focus { outline: none; }
 
 /* Download PDF: print only the scope sheet, in black on white, on A4. */
 @media print {
-  @page { size: A4; margin: 14mm; }
+  @page { size: A4; margin: 12mm 13mm; }
   body:has(#scope:not([hidden])) .bar,
   body:has(#scope:not([hidden])) .foot,
   body:has(#scope:not([hidden])) .skip,
@@ -584,7 +588,17 @@ h2:focus { outline: none; }
   body:has(#scope:not([hidden])), body.printing-scope { background: #fff !important; }
   body:has(#scope:not([hidden])) .scope, body.printing-scope .scope { padding: 0; width: auto; }
   body:has(#scope:not([hidden])) .scope-grid, body.printing-scope .scope-grid { display: block; }
-  .scope-doc { box-shadow: none !important; border: 0 !important; padding: 0 !important; font-size: 10.5pt; }
+  /* tight enough that a typical brief (10 to 14 points) fits on one A4 page */
+  .scope-doc { box-shadow: none !important; border: 0 !important; padding: 0 !important; font-size: 9.5pt; line-height: 1.32; }
+  .scope-doc h2 { font-size: 10.5pt; margin: 11px 0 5px; padding-bottom: 2px; }
+  .sd-title { font-size: 15pt; margin: 4px 0 8px; }
+  .sd-head { padding-bottom: 9px; }
+  .sd-list { gap: 3px; }
+  .sd-list .sd-quote { display: inline; margin-left: .45em; font-size: 8.5pt; }
+  .sd-note { margin: 0 0 4px; font-size: 8.5pt; }
+  .sd-sign { margin-top: 22px; }
+  .sd-sign .line { height: 26px; }
+  .sd-foot { margin-top: 12px; }
   .sd-list li, .sd-sign { break-inside: avoid; }
   .sd-quote q { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
@@ -597,4 +611,4 @@ h2:focus { outline: none; }
 .journey li[data-state="done"] .j-dot { background: var(--c-dot); border-color: var(--c-dot); }
 .journey li[data-state="current"] { color: var(--ink); font-weight: 750; }
 .journey li[data-state="current"] .j-dot { background: var(--u-mark); border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--u-mark) 40%, transparent); }
-.composer { scroll-margin-top: 72px; }
+.composer, #scope { scroll-margin-top: 72px; }

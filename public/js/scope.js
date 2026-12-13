@@ -15,6 +15,12 @@ export const DEFAULT_NOT_INCLUDED = [
 // "Delivery" and "Deadline" are dates; "Deliverable" and "Event dates" are not.
 const DEADLINE = [/deadline/i, /\b(due|timeline|time ?frame|delivery|deliver by|by when|kab tak|launch)\b/i];
 const REVISIONS = /revision|changes|edits|iteration/i;
+const PRICE = /budget|price|cost|fee|rate|payment|paisa|kharcha/i;
+// Things the client hands over (their logo, their text, photos) are not deliverables.
+const CLIENT_GIVES = /\b(client|they|customer)\b.*\b(send|sends|provide|provides|share|shares|give|gives|supply|supplies)\b|content source|assets? from|materials?\b|source files? from/i;
+// Already shown under Terms, so not repeated as a deliverable.
+const isTerm = (it) => DEADLINE.some((re) => re.test(it.label)) || REVISIONS.test(it.label) || PRICE.test(it.label);
+const isClientTask = (it) => CLIENT_GIVES.test(it.label) || CLIENT_GIVES.test(it.detail || "");
 
 function find(items, patterns) {
   for (const re of [].concat(patterns)) {
@@ -29,10 +35,11 @@ export function scopeDefaults(items) {
   const deadline = find(items, DEADLINE);
   const revisions = find(items, REVISIONS);
   const revNum = revisions && String(revisions.detail || revisions.quote).match(/\d+/);
+  const price = find(items, PRICE);
   return {
     freelancer: "",
     client: "",
-    price: "",
+    price: price ? (price.detail || price.quote) : "",
     delivery: deadline ? (deadline.detail || deadline.quote) : "",
     revisions: revNum ? revNum[0] : "2",
     notIncluded: DEFAULT_NOT_INCLUDED,
@@ -52,12 +59,20 @@ export function scopeReady(items) {
 /** The scope as plain data, so the page, the PDF and the WhatsApp text all say the same thing. */
 export function buildScope({ summary = "", items = [], meta = {}, date = new Date() }) {
   const clean = (v, n = 200) => String(v ?? "").trim().slice(0, n);
-  const deliverables = items.filter((it) => it.category === "confirmed").map((it) => ({
+  const asRef = (it) => ({
     label: clean(it.label, 60) || "Point",
     detail: clean(it.detail, 300),
     quote: clean(it.quote, 300),
     source: sourceOf(it),
-  }));
+  });
+  const confirmed = items.filter((it) => it.category === "confirmed");
+  const clientProvides = confirmed.filter((it) => !isTerm(it) && isClientTask(it)).map(asRef);
+  const kindOf = (it) => DEADLINE.some((re) => re.test(it.label)) ? "delivery" : REVISIONS.test(it.label) ? "revisions" : "price";
+  const terms = confirmed.filter(isTerm).map((it) => ({ ...asRef(it), kind: kindOf(it) }));
+  const termQuote = (kind) => terms.find((t) => t.kind === kind && t.quote)?.quote || "";
+  let deliverables = confirmed.filter((it) => !isTerm(it) && !isClientTask(it)).map(asRef);
+  // Never an empty "What will be delivered": fall back to everything confirmed.
+  if (!deliverables.length) deliverables = confirmed.map(asRef);
   const assumptions = items.filter((it) => it.category !== "confirmed").map((it) => ({
     label: clean(it.label, 60) || "Point",
     detail: clean(it.detail && it.detail !== "To be confirmed" ? it.detail : "", 300),
@@ -77,6 +92,9 @@ export function buildScope({ summary = "", items = [], meta = {}, date = new Dat
     revisions,
     revisionsText: revisions === "" ? "" : revisions === "0" ? "No revisions included" : `${revisions} round${revisions === "1" ? "" : "s"} of revisions included`,
     deliverables,
+    clientProvides,
+    terms,
+    termQuotes: { delivery: termQuote("delivery"), revisions: termQuote("revisions"), price: termQuote("price") },
     assumptions,
     notIncluded,
     blockersLeft: openBlockers(items).length,
@@ -92,11 +110,17 @@ export function buildScopeText(scope) {
   L.push("*What I will deliver*");
   scope.deliverables.forEach((d) => L.push(`- ${d.label}: ${d.detail}${d.quote ? ` (you said: "${d.quote}")` : ""}`));
   L.push("");
+  if (scope.clientProvides?.length) {
+    L.push("*You will send me*");
+    scope.clientProvides.forEach((d) => L.push(`- ${d.label}: ${d.detail}${d.quote ? ` (you said: "${d.quote}")` : ""}`));
+    L.push("");
+  }
   if (scope.delivery || scope.revisionsText || scope.price) {
     L.push("*Terms*");
-    if (scope.delivery) L.push(`- Delivery: ${scope.delivery}`);
-    if (scope.revisionsText) L.push(`- ${scope.revisionsText}`);
-    if (scope.price) L.push(`- Price: ${scope.price}`);
+    const said = (k) => scope.termQuotes?.[k] ? ` (you said: "${scope.termQuotes[k]}")` : "";
+    if (scope.delivery) L.push(`- Delivery: ${scope.delivery}${said("delivery")}`);
+    if (scope.revisionsText) L.push(`- ${scope.revisionsText}${said("revisions")}`);
+    if (scope.price) L.push(`- Price: ${scope.price}${said("price")}`);
     L.push("");
   }
   if (scope.assumptions.length) {

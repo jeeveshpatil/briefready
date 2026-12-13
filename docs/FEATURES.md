@@ -30,15 +30,15 @@ Everything here is in the live product and covered by automated tests (see [TEST
 - **Client answered? Paste their reply** under the brief. **Update the brief** sends the reply and the open points (not the confirmed ones) to Gemini.
 - A point moves to Confirmed only when the client's exact words are found in the **reply** and every number matches. Those words are highlighted in a second client bubble ("Client's reply") and the point shows "They replied ...".
 - Vague answers ("2 weeks mein ho jaye toh best") keep the point open as Unclear with a sharper question and keep its priority, so a vague deadline still blocks the scope.
-- If the AI claims an answer whose words aren't in the reply, the point stays open with "The AI read the reply as: ... Those words aren't in the reply, so ask again."
+- If the AI claims an answer whose words aren't in the reply, the point stays open with "The AI read the reply as “...”, but those words aren't in the reply. Ask again to be sure." A Missing point the reply talked about moves to Unclear, so it is no longer pinned as "Not mentioned at all".
 - New requirements in the reply ("I'll send the logo today") are added as new points, Confirmed only with a real quote.
-- A summary says what changed and how many questions are left; **Undo this update** restores the brief and puts their reply back in the box. The same reply can't be added twice.
+- A summary says what changed and how many questions are left; **Undo this update** restores the brief and puts their reply back in the box, and still works after a refresh (the last 3 updates). The same reply can't be added twice.
 - Works for any number of rounds. **Try a sample answer** is offered for each sample request.
 
 ## 5. (R3) Scope of work
 - **Make scope of work** unlocks when no Blockers are left and something is confirmed; until then it says how many Blockers are left and jumps to the first one.
-- A one-page scope: project summary; what will be delivered, each with the client's own words and where they said it (request or reply); delivery, revisions and price; what is still to agree (open non-blocker points, labelled as assumptions); what is not included (editable defaults); signature lines.
-- Delivery and revisions are pre-filled from confirmed points when there are any.
+- A one-page A4 scope: project summary; what will be delivered, each with the client's own words and where they said it (request or reply); what the client will provide (their logo, text, photos), kept apart from the deliverables; delivery, revisions and price, each with the client's words when they said it; what is still to agree (open non-blocker points, labelled as assumptions); what is not included (editable defaults); signature lines.
+- Delivery, revisions and price are pre-filled from confirmed points when there are any (a confirmed budget fills Price).
 - **Download PDF** (the browser's Save as PDF, so Hindi script and ₹ print correctly; the file is named after the client), **Copy for WhatsApp** (WhatsApp *bold* formatting), **Send on WhatsApp**, **Email** (with a subject line).
 
 ## 6. (R3) Holds up without you

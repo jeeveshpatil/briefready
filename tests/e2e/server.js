@@ -23,6 +23,10 @@ export function start(fixture, port = 0, realEnv = null) {
   const env = realEnv || { GEMINI_API_KEY: "fixture", ALLOWED_ORIGINS: "*" };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
+    if (!realEnv && url.pathname === "/api/health") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ ok: true, mock: true, keyConfigured: false, note: "Demo mode: canned AI answers, no Gemini key." }));
+    }
     if (url.pathname.startsWith("/api/")) {
       const chunks = [];
       for await (const c of req) chunks.push(c);

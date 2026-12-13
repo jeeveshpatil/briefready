@@ -146,7 +146,8 @@ export function buildScopeText(scope) {
   L.push("");
   if (scope.clientProvides?.length) {
     L.push("*You will send me*");
-    scope.clientProvides.forEach((d) => L.push(`- ${d.label}: ${d.detail}${d.quote ? ` (you said: "${d.quote}")` : ""}`));
+    // In their own words ("I'll send the logo"), not "Client sends ...", which reads oddly to them.
+    scope.clientProvides.forEach((d) => L.push(`- ${d.label}${d.quote ? `: "${d.quote}"` : d.detail ? `: ${d.detail}` : ""}`));
     L.push("");
   }
   if (scope.delivery || scope.revisionsText || scope.price) {

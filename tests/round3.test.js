@@ -54,7 +54,8 @@ test("merge: a quote that isn't in the reply keeps the point open, with the AI's
   const colours = after.find((it) => it.label === "Colours");
   assert.equal(colours.category, "unclear", "the reply touched it, so it is no longer 'never mentioned'");
   assert.match(colours.mergeNote, /read the reply as “black and green”, but those words aren't in the reply/);
-  assert.equal(colours.question, "Just to confirm: black and green?", "they answered, so confirm instead of asking again");
+  assert.equal(colours.question, "Could you confirm the exact colours?", "the client never sees the AI's unverified reading");
+  assert.doesNotMatch(colours.question, /black/);
   assert.deepEqual(report.rejected, ["Colours"]);
   assert.deepEqual(report.added, ["Logo and events"]);
   assert.equal(after.find((it) => it.label === "Logo and events").category, "confirmed");
@@ -262,7 +263,8 @@ test("scope keeps terms and the client's own tasks out of the deliverables; the 
   assert.deepEqual(sc.clientProvides.map((d) => d.label), ["Logo and events"]);
   assert.equal(sc.termQuotes.price, "", "the client's budget is never quoted as the agreed price");
   const txt = buildScopeText(sc);
-  assert.match(txt, /\*You will send me\*\n- Logo and events/);
+  assert.match(txt, /\*You will send me\*\n- Logo and events: "I'll send the logo"/, "the client's own words, not 'Client sends ...'");
+  assert.doesNotMatch(txt, /Client sends/);
   assert.match(txt, /Price: ₹1,500\n/);
   assert.doesNotMatch(txt.split("*Terms*")[0], /Budget/);
 });

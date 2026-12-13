@@ -279,7 +279,8 @@ export function applyMerge(items, result, reply, round) {
         category: it.category === "missing" ? "unclear" : it.category,
         mergeNote: reading ? clip(`The AI read the reply as “${lower}”, but those words aren't in the reply. Ask again to be sure.`, 300) : "The AI thought the reply answered this, but the words aren't in the reply. Ask again to be sure.",
         // They did answer, so don't ask the same question again: ask them to confirm the reading.
-        question: reading ? clip(`Just to confirm: ${lower}?`, 300) : question || it.question,
+        // The AI's reading stays in the note for the freelancer; the client gets a neutral question.
+        question: clip(`Could you confirm the exact ${String(it.label || "details").toLowerCase()}?`, 300),
       };
     }
     if (status === "vague") {

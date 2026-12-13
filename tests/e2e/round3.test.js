@@ -207,6 +207,35 @@ test("Hinglish website: a vague deadline stays a blocker for a second round; mar
   await page.context().close();
 });
 
+test("scope fields follow the brief until you type in them: undo a merge, then mark the deadline answered", async () => {
+  const page = await newPage();
+  await checkSample(page, "poster");
+  await mergeSample(page);
+  await page.click("#make-scope");
+  await page.waitForSelector("#scope:not([hidden])");
+  assert.equal(await page.inputValue("#sf-delivery"), "Final poster by 5 Feb");
+  assert.match(await page.inputValue("#sf-project"), /poster/i);
+  await page.fill("#sf-project", "Technova 2026 fest poster (A3 + Instagram)");
+  await page.click("#scope-back");
+  await page.waitForSelector("#review:not([hidden])");
+  await page.click("#merge-undo");
+  const deadline = page.locator(".point").filter({ has: page.locator('.label-input[aria-label="Name of point “Deadline”"]') });
+  await deadline.locator(".answer").click();
+  await page.locator(".point .detail-input:focus").fill("Final by 10 Feb");
+  // Other open blockers are answered by hand too, so the scope unlocks.
+  while (await page.getAttribute("#make-scope", "aria-disabled") === "true") {
+    await page.locator(".point.unclear .answer, .point.missing .answer").filter({ visible: true }).first().click();
+    await page.locator(".point .detail-input:focus").fill("Agreed in chat");
+  }
+  await page.click("#make-scope");
+  await page.waitForSelector("#scope:not([hidden])");
+  assert.equal(await page.inputValue("#sf-delivery"), "Final by 10 Feb", "no stale date from the undone reply");
+  assert.equal(await page.inputValue("#sf-project"), "Technova 2026 fest poster (A3 + Instagram)", "what you typed is kept");
+  assert.match(await page.textContent("#scope-doc .sd-title"), /Technova 2026 fest poster/);
+  assert.deepEqual(page.errors, []);
+  await page.context().close();
+});
+
 test("keyboard focus follows the work: after a merge, and from the locked scope button; dark devices open dark", async () => {
   const page = await newPage({ viewport: { width: 1280, height: 860 }, colorScheme: "dark" });
   await page.goto(base);

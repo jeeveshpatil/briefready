@@ -523,6 +523,7 @@ h2:focus { outline: none; }
 #merge-go { margin-left: auto; }
 .merge-report { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 0 16px; padding: 11px 14px; border-radius: var(--r-ctl); background: color-mix(in srgb, var(--c-mark) 35%, var(--surface)); border: 1px solid var(--c-dot); color: var(--ink); font-size: .92rem; }
 .merge-report p { margin: 0; flex: 1 1 280px; }
+.merge-report .link-btn { color: var(--ink); }
 
 /* scope of work */
 .scope-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }

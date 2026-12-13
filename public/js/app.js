@@ -412,6 +412,13 @@ function makePoint(it) {
   node.addEventListener("mouseenter", () => markEls(it.id).forEach((m) => m.classList.add("active")));
   node.addEventListener("mouseleave", () => markEls(it.id).forEach((m) => m.classList.remove("active")));
 
+  // Every per-point control names its point, so screen readers can tell them apart.
+  const named = (sel, text) => node.querySelector(sel)?.setAttribute("aria-label", `${text} “${it.label || "Untitled"}”`);
+  named(".label-input", "Name of point");
+  named(".prio-select", "Priority of");
+  named(".detail-input", "Detail of");
+  named(".question-input", "Question for the client about");
+  named(".remove", "Remove");
   const label = node.querySelector(".label-input");
   label.value = it.label;
   label.addEventListener("input", () => {
@@ -690,6 +697,7 @@ merge.form.addEventListener("submit", async (e) => {
     const round = state.replies.length + 1;
     const before = { items: structuredClone(state.items), replies: [...state.replies], nextId: state.nextId, reply: studio.snapshot() };
     const { items, report } = applyMerge(state.items, data, reply, round);
+    report.openBefore = open.length;
     state.items = items.map((it) => (it.id ? it : { ...it, id: state.nextId++ }));
     state.replies.push(reply);
     state.undo.push(before);
@@ -726,11 +734,11 @@ function showMergeReport(r) {
   if (r.vague.length) parts.push(`${r.vague.length} still vague.`);
   if (r.rejected.length) parts.push(`${r.rejected.length} the AI thought were answered, but the words aren't in the reply, so they stay open.`);
   if (r.added.length) parts.push(`New in the reply: ${r.added.join(", ")}.`);
-  parts.push(left ? `Your follow-up reply now asks only ${plural(left, "question")}.` : "Nothing left to ask.");
+  parts.push(!left ? "Nothing left to ask." : r.openBefore != null && left < r.openBefore ? `Your follow-up reply now asks only ${plural(left, "question")}.` : `Your follow-up reply still asks ${plural(left, "question")}.`);
   merge.reportText.textContent = parts.join(" ");
   merge.report.hidden = false;
   merge.undo.hidden = false;
-  toast(r.answered.length ? `Brief updated: ${plural(r.answered.length, "point")} confirmed` : "Brief updated");
+  // No toast: focus moves to this summary, which says the same thing without covering the page.
   merge.report.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
 }
 

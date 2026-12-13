@@ -1,6 +1,6 @@
 # Round 3 improvements
 
-At Round 2 we named three improvements for Round 3. All three are built, live and tested: in the browser with fixtures (see the test report), and against the real Gemini API on the live site on 13 Dec. This page shows each one against what we promised, then the other work done in Round 3.
+At Round 2 we named three improvements for Round 3. All three are built and tested in the browser with fixtures (see the test report). All three routes were also checked against the real Gemini API on the live site on 13 Dec, at ~21:30 IST, on the build merged as #6. The fixes made after that check (PR #7: faster model fallback, scope and merge refinements) are tested locally and go live when PR #7 is merged. This page shows each one against what we promised, then the other work done in Round 3.
 
 ## The three improvements we committed to
 

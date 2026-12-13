@@ -8,21 +8,31 @@ import { sendLinks } from "./editor.js";
 import { toast, copy, confirmDialog } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
-const FIELDS = { freelancer: "sf-freelancer", client: "sf-client", price: "sf-price", delivery: "sf-delivery", revisions: "sf-revisions", notIncluded: "sf-not" };
+const FIELDS = { project: "sf-project", freelancer: "sf-freelancer", client: "sf-client", price: "sf-price", delivery: "sf-delivery", revisions: "sf-revisions", notIncluded: "sf-not" };
 
 export function createScopeView({ getState, onChange, onBack, onOpen }) {
   const el = { btn: $("make-scope"), gate: $("scope-gate"), doc: $("scope-doc"), form: $("scope-form"), wa: $("scope-wa"), mail: $("scope-mail") };
   const ready = () => scopeReady(getState().items);
 
+  // Fields the person has typed in are theirs; the rest follow the brief, so a
+  // merge, an undo or a point marked as answered never leaves a stale value here.
+  const FOLLOW = ["project", "delivery", "revisions"];
+  const defaults = () => { const st = getState(); return { ...scopeDefaults(st.items), project: st.summary || "" }; };
   function meta() {
     const st = getState();
-    if (!st.scopeMeta) st.scopeMeta = scopeDefaults(st.items);
+    if (!st.scopeMeta) st.scopeMeta = { ...defaults(), touched: [] };
+    if (!Array.isArray(st.scopeMeta.touched)) st.scopeMeta.touched = [];
     return st.scopeMeta;
+  }
+  function refreshFromBrief() {
+    const m = meta(), d = defaults();
+    for (const k of FOLLOW) if (!m.touched.includes(k)) m[k] = d[k];
   }
 
   function current() {
     const st = getState();
-    return buildScope({ summary: st.summary, items: st.items, meta: meta() });
+    const m = meta();
+    return buildScope({ summary: m.project ?? st.summary, items: st.items, meta: m });
   }
 
   function renderGate() {
@@ -53,6 +63,7 @@ export function createScopeView({ getState, onChange, onBack, onOpen }) {
   });
 
   function open() {
+    refreshFromBrief();
     const m = meta();
     for (const [k, id] of Object.entries(FIELDS)) $(id).value = m[k] ?? "";
     const hint = budgetHint(getState().items);
@@ -82,6 +93,7 @@ export function createScopeView({ getState, onChange, onBack, onOpen }) {
     const key = Object.keys(FIELDS).find((k) => FIELDS[k] === e.target.id);
     if (!key) return;
     let v = e.target.value;
+    if (!meta().touched.includes(key)) meta().touched.push(key);
     if (key === "revisions" && v !== "") {
       v = String(Math.max(0, Math.min(20, Math.round(Number(v) || 0))));
       if (e.target.value !== v) e.target.value = v; // the field always shows what the sheet says
@@ -138,7 +150,8 @@ export function createScopeView({ getState, onChange, onBack, onOpen }) {
     if (sc.clientProvides.length) {
       add(frag, "h2", "The client will provide");
       const ul = add(frag, "ul", null, "sd-list");
-      sc.clientProvides.forEach((d) => item(ul, d));
+      // Their own words are the reference; the AI's "Client sends ... today" would go stale on paper.
+      sc.clientProvides.forEach((d) => item(ul, d.quote ? { ...d, detail: "" } : d));
     }
 
     add(frag, "h2", "Terms");

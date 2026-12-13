@@ -7,7 +7,7 @@
 3. The handler in `worker/src/index.js`:
    - answers CORS preflight; allows origins listed in `ALLOWED_ORIGINS`;
    - refuses if the key is missing (500 `not_configured`), the IP made more than 10 requests in the last minute (429), the body is not JSON or `text` is not a string (400), shorter than 10 or longer than 6,000 characters (400 / 413);
-   - calls Gemini `v1beta/models/{GEMINI_MODEL}:generateContent` with the key in the `x-goog-api-key` header, a 35 s timeout per model and 55 s for all models together (the page gives up at 70 s), temperature 0.2, `responseMimeType: application/json` and a JSON schema (`worker/src/prompt.js`);
+   - calls Gemini `v1beta/models/{GEMINI_MODEL}:generateContent` with the key in the `x-goog-api-key` header, a 35 s timeout per model and 55 s for all models together (the page gives up at 70 s). Calls are hedged: if a model has not answered after 10 s, the next model in the chain starts alongside it and the first good answer wins (the slower call is cancelled). The response carries `X-BriefReady-Model` and `Server-Timing` headers naming the model that answered and how long it took, temperature 0.2, `responseMimeType: application/json` and a JSON schema (`worker/src/prompt.js`);
    - keeps only the expected fields with bounded lengths and returns `{ summary, items[] }`;
    - maps failures to plain-language errors (busy 503, timeout 504, unreadable output 502, refused 422). It logs only the failure kind, never the text or image.
 4. Back in the browser, `verifyItems()` in `public/js/brief.js` applies the trust rules:

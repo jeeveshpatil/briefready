@@ -237,3 +237,36 @@ test("all models together stay inside one time budget", async () => {
   await assert.rejects(callGemini("Need a logo for my bakery", env, busy), (e) => e.kind === "busy");
   assert.equal(calls, 1, "no second model when the budget is nearly spent");
 });
+
+test("a slow main model is hedged: the fallback starts and its answer wins", async () => {
+  const { callGemini } = await import("../worker/src/index.js");
+  const seen = [];
+  let aborted = false;
+  const answer = { summary: "s", items: [{ category: "missing", label: "Deadline", detail: "", quote: "", question: "When?", priority: "blocker" }] };
+  const fetchImpl = (url, init) => {
+    seen.push(url.includes("slow-model") ? "slow" : "fast");
+    if (url.includes("slow-model")) {
+      return new Promise((_, rej) => init.signal.addEventListener("abort", () => { aborted = true; rej(Object.assign(new Error("a"), { name: "AbortError" })); }));
+    }
+    return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(answer) }] } }] })));
+  };
+  const env = { GEMINI_API_KEY: "k", GEMINI_MODEL: "slow-model", GEMINI_FALLBACK_MODELS: "fast-model", HEDGE_MS: 50, RETRY_DELAY_MS: 0 };
+  const t0 = Date.now();
+  const result = await callGemini("Need a logo for my bakery", env, fetchImpl);
+  assert.ok(Date.now() - t0 < 2000, "did not wait for the slow model's timeout");
+  assert.deepEqual(seen, ["slow", "fast"]);
+  assert.equal(result._model, "fast-model");
+  assert.equal(aborted, true, "the slow request is cancelled once an answer arrives");
+});
+
+test("hedging never hides a hard error, and the answer header names the model", async () => {
+  const worker = (await import("../worker/src/index.js")).default;
+  const answer = { summary: "s", items: [{ category: "missing", label: "Deadline", detail: "", quote: "", question: "When?", priority: "blocker" }] };
+  const ok = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(answer) }] } }] }));
+  const res = await worker.fetch(req({ text: "please make a poster" }), ENV, {}, ok);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("X-BriefReady-Model"), "test-model");
+  assert.match(res.headers.get("Server-Timing"), /^gemini;dur=\d+$/);
+  const bad = await worker.fetch(req({ text: "please make a poster" }), { ...ENV, HEDGE_MS: 1, GEMINI_FALLBACK_MODELS: "backup" }, {}, async () => new Response("{}", { status: 400 }));
+  assert.equal(bad.status, 502);
+});

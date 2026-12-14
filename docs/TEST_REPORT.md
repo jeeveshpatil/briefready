@@ -61,7 +61,17 @@ Automated tests replace Gemini with fixtures (`tests/fixtures/samples.js`), so t
 | `/api/merge`, **Try a sample answer** → **Update the brief** | 200 in ~43 s. Confirmed went from 3 to 9; the brief and the follow-up reply updated. |
 | `/api/extract`, a WhatsApp-style chat screenshot (JPEG, 5 bubbles, timestamps, one message from the freelancer) | 200 in ~38 s. All 5 messages transcribed word for word and in order, timestamps dropped, the freelancer's message marked as theirs (`from: "me"`). |
 | `/api/analyze`, a one-line message | 200 in ~38 s. |
-| **Finding** | Every request took 37 to 43 s, even a one-line message, which matches the main model running into its 35 s timeout before a fallback answers. Fixed in code by hedging (the fallback starts after 10 s); to be re-timed once deployed, using the new `Server-Timing` header. |
+| **Finding** | Every request took 37 to 43 s, even a one-line message, which matches the main model running into its 35 s timeout before a fallback answers. Fixed in code by hedging (the fallback starts after 10 s); re-timed below after it was deployed. |
+
+## Live re-check after the hedging change (14 Dec 2026, ~21:00 IST, same site, build merged as #7)
+
+| Check | Result |
+|---|---|
+| `/api/analyze`, the poster sample, called directly | 200 in 17.7 s (`Server-Timing: gemini;dur=17431`, answered by `gemini-3.1-flash-lite`), 8 points. A second run: 21.8 s (`gemini-3.5-flash-lite`), 8 points. |
+| `/api/analyze`, a one-line message | 200 in 10.0 s (`gemini-3.5-flash-lite`), 6 points. |
+| The poster journey through the page | Brief in 24.5 s: 3 Confirmed, 3 Unclear, 2 Missing. **Try a sample answer** → **Update the brief** in 26.0 s: 8 Confirmed, 2 Unclear, 0 Missing; "3 points answered in their words (Deadline, Budget, Deliverable format). 1 still vague. New in the reply: Color scheme, Revisions. Your follow-up reply now asks only 2 questions." |
+| `/api/extract` | Not re-timed. |
+| **Finding** | Requests now take 10 to 26 s instead of 37 to 43 s. In every run a fallback model answered first: the main model (`gemini-3.8-flash`) was still slower than the 10 s head start it gets. The quote check runs the same way whichever model answers. |
 
 ## Round 2 tests (8 Dec 2026)
 

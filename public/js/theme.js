@@ -1,10 +1,13 @@
 // Runs before the page paints, so there is no flash of the wrong theme.
-// Light by default; the person's choice is remembered on this device.
+// Follows the device's light or dark setting until the person picks one, which
+// is then remembered on this device.
 (function () {
   var root = document.documentElement;
   var saved = null;
   try { saved = localStorage.getItem("briefready-theme"); } catch (e) { /* private mode */ }
-  apply(saved === "light" || saved === "dark" ? saved : "light");
+  var prefersDark = false;
+  try { prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches; } catch (e) { /* old browser */ }
+  apply(saved === "light" || saved === "dark" ? saved : prefersDark ? "dark" : "light");
 
   function apply(theme) {
     root.dataset.theme = theme;

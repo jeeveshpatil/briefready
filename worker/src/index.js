@@ -12,6 +12,7 @@ const RATE_LIMIT = 10; // requests
 const RATE_WINDOW_MS = 60_000; // per minute, per IP, per Worker instance
 const GEMINI_TIMEOUT_MS = 35_000; // one model
 const TOTAL_BUDGET_MS = 55_000;   // all models together; the page itself gives up at 70 s
+const HEDGE_MS = 10_000;          // start the next model too if the current one is this slow
 const DEFAULT_MODEL = "gemini-3.8-flash"; // override with the GEMINI_MODEL variable
 // Tried in order when the main model is overloaded. GEMINI_FALLBACK_MODELS="" turns this off.
 const DEFAULT_FALLBACK_MODELS = "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite";
@@ -87,6 +88,12 @@ function json(body, status, request, env, extra = {}) {
   });
 }
 
+// Says which model answered and how long it took, so slowness can be seen from
+// the browser's network panel. No client text is in these headers.
+function timing(result, started) {
+  return { "X-BriefReady-Model": result?._model || "", "Server-Timing": `gemini;dur=${Date.now() - started}` };
+}
+
 function error(code, message, status, request, env, extra) {
   return json({ error: { code, message } }, status, request, env, extra);
 }
@@ -127,29 +134,58 @@ export function callGemini(text, env, fetchImpl = fetch) {
 }
 
 // Shared by all three routes: the same models, fallbacks, time budget and errors.
+// Hedged: if the main model has not answered after HEDGE_MS, the next model is
+// started alongside it and the first good answer wins (the other is aborted).
+// A model that fails with busy/timeout/network starts the next one at once.
+// Live, the main model sometimes hung until its timeout, so every request took
+// about 38 s; hedging caps that wait at roughly HEDGE_MS plus the fallback's time.
 export async function runGemini(body, shape, env, fetchImpl = fetch) {
   const models = modelChain(env);
   const budget = env.TOTAL_BUDGET_MS ?? TOTAL_BUDGET_MS;
+  const hedgeMs = env.HEDGE_MS ?? HEDGE_MS;
   const started = Date.now();
-  let lastErr;
-  for (let i = 0; i < models.length; i++) {
-    const left = budget - (Date.now() - started);
-    if (i > 0 && left < 3000) break; // not enough time left for another model
-    try {
-      return await callGeminiModel(models[i], body, shape, env, fetchImpl, Math.min(GEMINI_TIMEOUT_MS, Math.max(left, 3000)));
-    } catch (e) {
-      lastErr = e;
-      if (!["busy", "timeout", "network"].includes(e.kind)) throw e;
-      if (i < models.length - 1 && env.RETRY_DELAY_MS !== 0) await new Promise((r) => setTimeout(r, env.RETRY_DELAY_MS ?? 400));
-    }
-  }
-  throw lastErr;
+  const controllers = [];
+  return await new Promise((resolve, reject) => {
+    let next = 0, running = 0, done = false, lastErr, hedgeTimer;
+    const finish = (fn, v) => {
+      if (done) return;
+      done = true;
+      clearTimeout(hedgeTimer);
+      for (const c of controllers) c.abort();
+      fn(v);
+    };
+    const launch = () => {
+      if (done || next >= models.length) return false;
+      const left = budget - (Date.now() - started);
+      if (next > 0 && left < 3000) return false; // not enough time left for another model
+      const model = models[next++];
+      const ctrl = new AbortController();
+      controllers.push(ctrl);
+      running++;
+      clearTimeout(hedgeTimer);
+      if (hedgeMs > 0) hedgeTimer = setTimeout(launch, hedgeMs);
+      callGeminiModel(model, body, shape, env, fetchImpl, Math.min(GEMINI_TIMEOUT_MS, Math.max(left, 3000)), ctrl.signal)
+        .then((result) => { result && Object.defineProperty(result, "_model", { value: model, enumerable: false }); finish(resolve, result); })
+        .catch(async (e) => {
+          running--;
+          if (done) return;
+          lastErr = e;
+          if (!["busy", "timeout", "network"].includes(e.kind)) return finish(reject, e);
+          if (next < models.length && env.RETRY_DELAY_MS !== 0) await new Promise((r) => setTimeout(r, env.RETRY_DELAY_MS ?? 400));
+          if (!launch() && running === 0) finish(reject, lastErr);
+        });
+      return true;
+    };
+    launch();
+  });
 }
 
-async function callGeminiModel(model, body, shape, env, fetchImpl, timeoutMs = GEMINI_TIMEOUT_MS) {
+async function callGeminiModel(model, body, shape, env, fetchImpl, timeoutMs = GEMINI_TIMEOUT_MS, outer = null) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const onOuter = () => ctrl.abort();
+  outer?.addEventListener("abort", onOuter);
   let res;
   try {
     res = await fetchImpl(url, {
@@ -164,6 +200,7 @@ async function callGeminiModel(model, body, shape, env, fetchImpl, timeoutMs = G
     throw err;
   } finally {
     clearTimeout(timer);
+    outer?.removeEventListener("abort", onOuter);
   }
   if (!res.ok) {
     // Log Google's own error text (never the client's message) to help diagnose.
@@ -254,9 +291,10 @@ async function handleAnalyze(body, request, env, fetchImpl) {
   if (text === null) return error("bad_request", "The field \"text\" must be a string.", 400, request, env);
   if (text.length < MIN_CHARS) return error("too_short", "Please paste the client's full message (at least a few words).", 400, request, env);
   if (text.length > MAX_CHARS) return error("too_long", `Please paste at most ${MAX_CHARS} characters. This one has ${text.length}.`, 413, request, env);
+  const t0 = Date.now();
   const result = await callGemini(text, env, fetchImpl);
   if (!result.items.length) return error("bad_output", "The AI returned no points for this message. Please try again.", 502, request, env);
-  return json(result, 200, request, env);
+  return json(result, 200, request, env, timing(result, t0));
 }
 
 async function handleMerge(body, request, env, fetchImpl) {
@@ -272,8 +310,9 @@ async function handleMerge(body, request, env, fetchImpl) {
     .filter((p) => p && typeof p === "object" && (typeof p.id === "string" || typeof p.id === "number"))
     .map((p) => ({ id: String(p.id).slice(0, 40), label: str(p.label, 80), question: str(p.question, 400) }));
   if (!points.length) return error("nothing_open", "There are no open points to update.", 400, request, env);
+  const t0 = Date.now();
   const result = await runGemini(buildMergeRequest(original, reply, points), (x) => shapeMerge(x, new Set(points.map((p) => p.id))), env, fetchImpl);
-  return json(result, 200, request, env);
+  return json(result, 200, request, env, timing(result, t0));
 }
 
 async function handleExtract(body, request, env, fetchImpl) {
@@ -283,8 +322,9 @@ async function handleExtract(body, request, env, fetchImpl) {
   if (!data) return error("bad_image", "No image was received. Try choosing it again.", 400, request, env);
   if (data.length > MAX_IMAGE_B64) return error("too_large", "That image is too large. Crop it to the messages and try again.", 413, request, env);
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return error("bad_image", "That file could not be read as an image.", 400, request, env);
+  const t0 = Date.now();
   const result = await runGemini(buildExtractRequest(mimeType, data), shapeExtract, env, fetchImpl);
-  return json(result, 200, request, env);
+  return json(result, 200, request, env, timing(result, t0));
 }
 
 const ROUTES = {

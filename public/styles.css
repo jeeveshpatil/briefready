@@ -110,6 +110,9 @@ body {
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip { position: absolute; left: -999px; top: 8px; background: var(--solid); color: var(--on-solid); padding: 8px 12px; border-radius: 6px; z-index: 20; }
 .skip:focus { left: 8px; }
+/* keyboard only: appears when tabbed to, so marks and pins can be passed in one step */
+.skip-inline { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip-inline:focus { position: static; width: auto; height: auto; clip-path: none; display: inline-block; margin: 0 0 8px; padding: 6px 10px; border-radius: 6px; background: var(--solid); color: var(--on-solid); font-weight: 650; font-size: .85rem; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -520,6 +523,7 @@ h2:focus { outline: none; }
 #merge-go { margin-left: auto; }
 .merge-report { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 0 16px; padding: 11px 14px; border-radius: var(--r-ctl); background: color-mix(in srgb, var(--c-mark) 35%, var(--surface)); border: 1px solid var(--c-dot); color: var(--ink); font-size: .92rem; }
 .merge-report p { margin: 0; flex: 1 1 280px; }
+.merge-report .link-btn { color: var(--ink); }
 
 /* scope of work */
 .scope-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
@@ -534,7 +538,7 @@ h2:focus { outline: none; }
 .scope-grid { display: grid; gap: 28px; align-items: start; }
 @media (min-width: 940px) { .scope-grid { grid-template-columns: minmax(280px, .75fr) 1.25fr; } .scope-form { position: sticky; top: 76px; } }
 .scope-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; background: var(--surface); border: 1px solid var(--rule-strong); border-radius: var(--r-card); padding: 16px; }
-.scope-form label { display: grid; gap: 4px; font-size: .84rem; font-weight: 700; color: var(--ink-2); }
+.scope-form label { display: grid; align-content: start; gap: 4px; font-size: .84rem; font-weight: 700; color: var(--ink-2); }
 .scope-form label.wide, .scope-actions, .scope-tip { grid-column: 1 / -1; }
 .scope-form small { font-weight: 500; color: var(--ink-3); }
 .scope-form input, .scope-form textarea { border: 1px solid var(--rule-strong); border-radius: 6px; background: var(--surface-2); padding: 8px 10px; font-size: .95rem; font-weight: 500; color: var(--ink); width: 100%; }
@@ -542,6 +546,12 @@ h2:focus { outline: none; }
 .scope-form input:focus, .scope-form textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .scope-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .scope-actions .btn { text-decoration: none; }
+.field-hint { font-weight: 500; color: var(--ink-3); font-size: .78rem; }
+.sd-context { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 10px 0 0; font-size: .88rem; }
+.sd-context div { display: flex; gap: 6px; }
+.sd-context dt { font-weight: 750; }
+.sd-context dt::after { content: ":"; }
+.sd-context dd { margin: 0; }
 .scope-tip { margin: 0; font-size: .8rem; color: var(--ink-3); }
 
 /* the page itself: a sheet of paper in both themes, as it will print */
@@ -557,7 +567,8 @@ h2:focus { outline: none; }
 .scope-doc h2 { font-size: 1rem; margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 1px solid #dcdfe4; }
 .sd-list { margin: 0; padding-left: 1.7em; display: grid; gap: 7px; }
 .sd-list li::marker { font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0; }
-.sd-quote { margin: 2px 0 0; font-size: .85rem; color: #5c6480; }
+.sd-quote { display: block; margin: 2px 0 0; font-size: .85rem; color: #5c6480; }
+.sd-terms .sd-quote { font-weight: 500; font-size: .8rem; }
 .sd-quote q { color: #16213e; background: linear-gradient(#a8f0c6, #a8f0c6) 0 70% / 100% 70% no-repeat; padding: 0 .15em; quotes: "“" "”"; }
 .sd-note { margin: -2px 0 8px; font-size: .85rem; color: #5c6480; }
 .sd-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 40px; }
@@ -573,7 +584,7 @@ h2:focus { outline: none; }
 
 /* Download PDF: print only the scope sheet, in black on white, on A4. */
 @media print {
-  @page { size: A4; margin: 14mm; }
+  @page { size: A4; margin: 12mm 13mm; }
   body:has(#scope:not([hidden])) .bar,
   body:has(#scope:not([hidden])) .foot,
   body:has(#scope:not([hidden])) .skip,
@@ -584,7 +595,19 @@ h2:focus { outline: none; }
   body:has(#scope:not([hidden])), body.printing-scope { background: #fff !important; }
   body:has(#scope:not([hidden])) .scope, body.printing-scope .scope { padding: 0; width: auto; }
   body:has(#scope:not([hidden])) .scope-grid, body.printing-scope .scope-grid { display: block; }
-  .scope-doc { box-shadow: none !important; border: 0 !important; padding: 0 !important; font-size: 10.5pt; }
+  /* tight enough that a typical brief (10 to 14 points) fits on one A4 page */
+  .scope-doc { box-shadow: none !important; border: 0 !important; padding: 0 !important; font-size: 9.5pt; line-height: 1.32; }
+  .scope-doc h2 { font-size: 10.5pt; margin: 11px 0 5px; padding-bottom: 2px; }
+  .sd-title { font-size: 15pt; margin: 4px 0 8px; }
+  .sd-head { padding-bottom: 9px; }
+  .sd-list { gap: 3px; }
+  .sd-list .sd-quote { display: inline; margin-left: .45em; font-size: 8.5pt; }
+  .sd-note { margin: 0 0 4px; font-size: 8.5pt; }
+  .sd-sign { margin-top: 22px; }
+  .sd-sign .line { height: 26px; }
+  .sd-foot { margin-top: 12px; }
+  /* a blank field prints as a line to fill in by hand, never as "Your name" */
+  .scope-doc dd.blank { color: transparent !important; border-bottom: 1px solid #16213e; min-height: 1.2em; }
   .sd-list li, .sd-sign { break-inside: avoid; }
   .sd-quote q { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
@@ -597,4 +620,4 @@ h2:focus { outline: none; }
 .journey li[data-state="done"] .j-dot { background: var(--c-dot); border-color: var(--c-dot); }
 .journey li[data-state="current"] { color: var(--ink); font-weight: 750; }
 .journey li[data-state="current"] .j-dot { background: var(--u-mark); border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--u-mark) 40%, transparent); }
-.composer { scroll-margin-top: 72px; }
+.composer, #scope { scroll-margin-top: 72px; }

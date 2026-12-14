@@ -61,7 +61,7 @@ export const MERGE = {
   slides: {
     byLabel: {
       "Topic focus": ans("Focus on the history of computers", "History of computers"),
-      Deadline: ans("Need it by Monday 16 Dec", "By Monday 16 Dec"),
+      Deadline: ans("Need it by Monday 21 Dec", "By Monday 21 Dec"),
       "Content source": ans("I will send the content in a doc", "Client sends the content in a doc; design only"),
       Audience: ans("audience is first year students", "First year students, for a class presentation"),
       "File format": ans("PowerPoint file please", "PowerPoint"),

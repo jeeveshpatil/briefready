@@ -1,6 +1,6 @@
 # Round 3 improvements
 
-At Round 2 we named three improvements for Round 3. All three are built, live and tested. This page shows each one against what we promised, then the other work done in Round 3.
+At Round 2 we named three improvements for Round 3. All three are built and tested in the browser with fixtures (see the test report). All three routes were also checked against the real Gemini API on the live site on 13 Dec, at ~21:30 IST, on the build merged as #6. The fixes made after that check (PR #7: faster model fallback, scope and merge refinements) are tested locally and go live when PR #7 is merged. This page shows each one against what we promised, then the other work done in Round 3.
 
 ## The three improvements we committed to
 
@@ -32,8 +32,8 @@ At Round 2 we named three improvements for Round 3. All three are built, live an
 
 **Delivered:**
 - **Make scope of work** unlocks only when no Blockers are left (it says how many are left until then and jumps to the first).
-- A one-page scope built from the brief: the project; every confirmed point as a deliverable with the client's own words and whether they came from the request or the reply; delivery, revisions and price; what is still to agree; what is not included (editable defaults); signature lines.
-- **Download PDF** (A4, one page, through the browser's Save as PDF, named after the client), **Copy for WhatsApp** (WhatsApp formatting), **Send on WhatsApp**, **Email**.
+- A one-page scope built from the brief: the project; the confirmed deliverables with the client's own words and whether they came from the request or the reply; what the client will provide; delivery, revisions and price (pre-filled from confirmed points, with the client's words); what is still to agree; what is not included (editable defaults); signature lines.
+- **Download PDF** (A4, one page for a typical brief, checked by a browser test that prints it, through the browser's Save as PDF, named after the client), **Copy for WhatsApp** (WhatsApp formatting), **Send on WhatsApp**, **Email**.
 
 **Evidence:** `public/js/scope.js`, `public/js/scopeview.js`, print styles in `public/styles.css`; 5 unit tests and 3 browser tests (including the print layout).
 

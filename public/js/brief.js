@@ -270,10 +270,17 @@ export function applyMerge(items, result, reply, round) {
     }
     if (status === "answered") {
       report.rejected.push(it.label);
+      const reading = detail.replace(/[.\s]+$/, "");
+      const lower = /^[A-Z][a-z]/.test(reading) ? reading[0].toLowerCase() + reading.slice(1) : reading;
       return {
         ...it, prev,
-        mergeNote: detail ? clip(`The AI read the reply as: ${detail}. Those words aren't in the reply, so ask again.`, 300) : "The AI thought the reply answered this, but the words aren't in the reply. Ask again.",
-        question: question || it.question,
+        // The reply did touch this point, so it is no longer "never mentioned": it is
+        // open to reading, which is what Unclear means.
+        category: it.category === "missing" ? "unclear" : it.category,
+        mergeNote: reading ? clip(`The AI read the reply as “${lower}”, but those words aren't in the reply. Ask again to be sure.`, 300) : "The AI thought the reply answered this, but the words aren't in the reply. Ask again to be sure.",
+        // They did answer, so don't ask the same question again: ask them to confirm the reading.
+        // The AI's reading stays in the note for the freelancer; the client gets a neutral question.
+        question: clip(`Could you confirm the exact ${String(it.label || "details").toLowerCase()}?`, 300),
       };
     }
     if (status === "vague") {

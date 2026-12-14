@@ -129,8 +129,8 @@ export function modelChain(env) {
   return [...new Set([primary, ...fallbacks])];
 }
 
-export function callGemini(text, env, fetchImpl = fetch) {
-  return runGemini(buildGeminiRequest(text), shapeResult, env, fetchImpl);
+export function callGemini(text, env, fetchImpl = fetch, lang) {
+  return runGemini(buildGeminiRequest(text, lang), shapeResult, env, fetchImpl);
 }
 
 // Shared by all three routes: the same models, fallbacks, time budget and errors.
@@ -292,7 +292,7 @@ async function handleAnalyze(body, request, env, fetchImpl) {
   if (text.length < MIN_CHARS) return error("too_short", "Please paste the client's full message (at least a few words).", 400, request, env);
   if (text.length > MAX_CHARS) return error("too_long", `Please paste at most ${MAX_CHARS} characters. This one has ${text.length}.`, 413, request, env);
   const t0 = Date.now();
-  const result = await callGemini(text, env, fetchImpl);
+  const result = await callGemini(text, env, fetchImpl, body?.lang);
   if (!result.items.length) return error("bad_output", "The AI returned no points for this message. Please try again.", 502, request, env);
   return json(result, 200, request, env, timing(result, t0));
 }

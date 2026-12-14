@@ -8,6 +8,7 @@ import { toast, hideToast, copy, confirmDialog } from "./ui.js";
 import * as store from "./store.js";
 import { checkFile, prepareImage, transcriptToText } from "./shot.js";
 import { createScopeView } from "./scopeview.js";
+import { LANGUAGES, createVoice } from "./voice.js";
 
 const MAX = 6000;
 const API = String(window.BRIEFREADY_API || "").replace(/\/+$/, "");
@@ -102,6 +103,22 @@ document.querySelectorAll("[data-sample]").forEach((b) =>
   })
 );
 
+// ---------- language and voice typing ----------
+const langSelect = $("lang");
+for (const [code, name] of LANGUAGES) langSelect.add(new Option(`${name} (${code})`, code));
+try {
+  const saved = localStorage.getItem("briefready-lang");
+  if (saved && [...langSelect.options].some((o) => o.value === saved)) langSelect.value = saved;
+} catch { /* storage blocked: keep Auto-detect */ }
+langSelect.addEventListener("change", () => { try { localStorage.setItem("briefready-lang", langSelect.value); } catch { /* ignore */ } });
+const voice = createVoice({
+  button: $("voice-btn"),
+  status: $("voice-status"),
+  textarea: els.input,
+  getLang: () => langSelect.value,
+  onChange: () => els.input.dispatchEvent(new Event("input")),
+});
+
 els.input.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
@@ -177,6 +194,7 @@ els.form.addEventListener("submit", async (e) => {
     if (!ok) return;
   }
   els.analyze.disabled = true;
+  voice.stop();
   show("loading");
   $("cancel").focus(); // keyboard and screen-reader users can stop the wait straight away
   startLoadingText();
@@ -187,7 +205,7 @@ els.form.addEventListener("submit", async (e) => {
     const send = () => fetch(`${API}/analyze`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(langSelect.value === "auto" ? { text } : { text, lang: langSelect.value }),
       signal: inflight.signal,
     });
     let res = await send();

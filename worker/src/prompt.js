@@ -57,10 +57,26 @@ export function wrapClientMessage(text) {
   return `<<<CLIENT_MESSAGE>>>\n${safe}\n<<<END_CLIENT_MESSAGE>>>`;
 }
 
-export function buildGeminiRequest(text) {
+// Languages the freelancer can pick in the page. Anything else is ignored.
+export const LANGUAGE_NAMES = {
+  "en-US": "English", "hi-IN": "Hindi", "mr-IN": "Marathi", "es-ES": "Spanish",
+  "fr-FR": "French", "de-DE": "German", "pt-BR": "Portuguese", "ar-SA": "Arabic",
+  "ja-JP": "Japanese", "ko-KR": "Korean", "zh-CN": "Mandarin Chinese", "ta-IN": "Tamil",
+};
+
+/** A short note on the language the freelancer picked, or "" for Auto-detect or an unknown code. */
+export function languageNote(lang) {
+  const name = typeof lang === "string" ? LANGUAGE_NAMES[lang] : undefined;
+  if (!name) return "";
+  return `Language note from the freelancer (not from the client): the client most likely wrote in ${name} (${lang}). Use this only to read the message. The quote rules do not change: copy quotes exactly as written, in the client's own script.`;
+}
+
+export function buildGeminiRequest(text, lang) {
+  const note = languageNote(lang);
+  const parts = note ? [{ text: note }, { text: wrapClientMessage(text) }] : [{ text: wrapClientMessage(text) }];
   return {
     systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-    contents: [{ role: "user", parts: [{ text: wrapClientMessage(text) }] }],
+    contents: [{ role: "user", parts }],
     generationConfig: {
       temperature: 0.2,
       responseMimeType: "application/json",

@@ -55,3 +55,8 @@ Everything here is in the live product and covered by automated tests (see [TEST
 - Light and dark themes (follows the phone's or computer's setting until you choose); phone layout with a bottom toolbar (show reply, undo, redo, preview, copy, send).
 - Keyboard use throughout, visible focus, screen-reader labels and live regions.
 - Gemini API key on the server only; input size limits; per-IP and per-instance rate limits; other websites blocked from using the API; nothing stored on the server, message text and images never logged.
+
+## Voice typing and languages (added 14 Dec)
+- **Speak** next to the message box: dictate the client's request; live words appear while speaking and are added after anything already typed. Clear states (Listening, Stop) and plain messages when the microphone is blocked or nothing was heard. Hidden with a note in browsers without speech recognition.
+- **Language** menu with Auto-detect and 12 languages (English, Hindi, Marathi, Spanish, French, German, Portuguese, Arabic, Japanese, Korean, Mandarin Chinese, Tamil). It sets the voice-typing language and is passed to Gemini as a hint, outside the client's message; quotes always stay in the client's own script. Remembered in this browser.
+- Phones: form fields are at least 16 px so iPhone Safari doesn't zoom, controls are at least 44 px tall on touch screens, and the page uses the dynamic viewport height and the safe area for the home bar.

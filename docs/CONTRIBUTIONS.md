@@ -17,7 +17,7 @@
 | Nakul Ghyar | _to fill in_ | |
 | Aarya Sabale | _to fill in_ | |
 | Yashita Agrawal | _to fill in_ | |
-| Jeevesh Patil | Directed the build, set up the repo; _add testing sessions and review_ | |
+| Jeevesh Patil | Set up the GitHub repo and the Vercel deployment. Ran and directed the Claude Code sessions that built the product from the team's Round 1 and Round 2 plans: the first version (7 Dec), the reply editor and quote-check fixes (8 Dec), the redesign (9 Dec), and the three Round 3 improvements: client reply merge, screenshot input and scope of work (12 Dec). Ran the review rounds against the judging criteria and decided which fixes to make. Checked the live site against the real Gemini API: on 13 Dec requests took 37–43 s; after the backup-model fix went live on 14 Dec, 10–26 s. Owned the test report, the known limitations and the Round 3 submission pack. | Repo created and most commits by jeeveshpatil: https://github.com/jeeveshpatil/briefready/commits/main · PRs #1, #3, #5, #6, #7, #8 · first commit e6072b2 |
 
 ## AI tools used
 | Tool | Used for |

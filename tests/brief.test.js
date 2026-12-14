@@ -203,11 +203,16 @@ test("an answered point's original vague words are labelled as what they first s
 import { speechLang, appendText, voiceError, LANGUAGES } from "../public/js/voice.js";
 import { languageNote, buildGeminiRequest } from "../worker/src/prompt.js";
 
-test("voice: twelve languages, Auto-detect speaks English", () => {
+test("voice: twelve languages; Auto-detect uses the device's language, else English", () => {
   assert.equal(LANGUAGES.length, 12);
-  assert.equal(speechLang("mr-IN"), "mr-IN");
+  assert.equal(speechLang("mr-IN", ["hi-IN"]), "mr-IN");          // a chosen language always wins
+  assert.equal(speechLang("auto", ["hi-IN", "en-GB"]), "hi-IN");   // exact device language
+  assert.equal(speechLang("auto", ["mr", "en"]), "mr-IN");         // same language, other region
+  assert.equal(speechLang("auto", ["en-GB"]), "en-US");
+  assert.equal(speechLang("auto", ["nl-NL", "ta"]), "ta-IN");      // first one we have
+  assert.equal(speechLang("auto", ["nl-NL"]), "en-US");
   assert.equal(speechLang("auto"), "en-US");
-  assert.equal(speechLang("xx-YY"), "en-US");
+  assert.equal(speechLang("xx-YY", []), "en-US");
 });
 
 test("voice: dictated words are added after what is typed, never replace it", () => {

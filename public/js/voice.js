@@ -20,9 +20,27 @@ export const LANGUAGES = [
 ];
 const CODES = new Set(LANGUAGES.map(([c]) => c));
 
-/** Language for speech recognition: the chosen one, or English when set to Auto-detect. */
-export function speechLang(choice) {
-  return CODES.has(choice) ? choice : "en-US";
+/**
+ * Language for speech recognition. Browsers can't detect the spoken language:
+ * they must be told one before listening. So Auto-detect uses the device's own
+ * language when it is one of ours (exact code first, then the same language,
+ * e.g. hi or hi-Latn -> hi-IN), and English otherwise.
+ */
+export function speechLang(choice, deviceLangs = []) {
+  if (CODES.has(choice)) return choice;
+  for (const l of deviceLangs) {
+    if (CODES.has(l)) return l;
+    const base = String(l).toLowerCase().split("-")[0];
+    const match = LANGUAGES.find(([c]) => c.split("-")[0] === base);
+    if (match) return match[0];
+  }
+  return "en-US";
+}
+
+/** "Marathi (mr-IN)" for a code, for messages. */
+export function languageName(code) {
+  const hit = LANGUAGES.find(([c]) => c === code);
+  return hit ? `${hit[1]} (${code})` : code;
 }
 
 /** Adds dictated words to what is already typed, with one space between them. */
@@ -97,11 +115,17 @@ export function createVoice({ button, status, textarea, getLang, onChange }) {
     base = textarea.value;
     finalText = "";
     rec = new Recognition();
-    rec.lang = speechLang(getLang());
+    const auto = !CODES.has(getLang());
+    rec.lang = speechLang(getLang(), navigator.languages || [navigator.language]);
     rec.interimResults = true;  // words appear while the person speaks
     rec.continuous = true;      // ignored by some phones, which stop after a pause; onend handles that
     rec.maxAlternatives = 1;
-    rec.onstart = () => { setState(true); say("Listening… speak now. Tap Stop when you're done.", "on"); };
+    rec.onstart = () => {
+      setState(true);
+      say(auto
+        ? `Listening in ${languageName(rec.lang)}, your device's language. Speaking another language? Stop and pick it in Language first.`
+        : `Listening in ${languageName(rec.lang)}… speak now. Tap Stop when you're done.`, "on");
+    };
     rec.onresult = (e) => {
       let interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {

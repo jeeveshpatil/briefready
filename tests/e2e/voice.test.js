@@ -60,7 +60,7 @@ test("voice: dictation adds to typed text, shows live words, follows the languag
   await page.click("#voice-btn");
   await page.waitForSelector("#voice-btn.listening");
   assert.equal(await page.getAttribute("#voice-btn", "aria-pressed"), "true");
-  assert.match(await page.textContent("#voice-status"), /Listening/);
+  assert.match(await page.textContent("#voice-status"), /Listening in Hindi \(hi-IN\)…/);
   assert.equal(await page.evaluate(() => window.__recs.at(-1).lang), "hi-IN");
   assert.equal(await page.evaluate(() => window.__recs.at(-1).interimResults), true);
 
@@ -83,8 +83,21 @@ test("voice: dictation adds to typed text, shows live words, follows the languag
   assert.deepEqual(page.errors, []);
 });
 
-test("voice: Auto-detect listens in English and sends no language; errors are plain", async () => {
-  const page = await newPage({ viewport: { width: 1280, height: 860 } });
+test("voice: Auto-detect listens in the device's language and says so", async () => {
+  const page = await newPage({ viewport: { width: 1280, height: 860 }, locale: "hi-IN" });
+  await page.goto(base);
+  assert.equal(await page.inputValue("#lang"), "auto");
+  await page.click("#voice-btn");
+  await page.waitForSelector("#voice-btn.listening");
+  assert.equal(await page.evaluate(() => window.__recs.at(-1).lang), "hi-IN");
+  assert.match(await page.textContent("#voice-status"), /Listening in Hindi \(hi-IN\), your device's language/);
+  await page.click("#voice-btn");
+  await page.waitForSelector("#voice-btn:not(.listening)");
+  assert.deepEqual(page.errors, []);
+});
+
+test("voice: Auto-detect on an English device listens in English and sends no language; errors are plain", async () => {
+  const page = await newPage({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
   await page.goto(base);
   assert.equal(await page.inputValue("#lang"), "auto");
   assert.equal(await page.locator("#lang option").count(), 13);
